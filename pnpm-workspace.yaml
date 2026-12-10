@@ -1,0 +1,11 @@
+# pnpm settings for this single-package repo.
+
+# Don't install package versions published less than 3 days ago (in minutes).
+# Gives the registry time to catch compromised releases before they reach us.
+minimumReleaseAge: 4320
+
+# Dependency install scripts are blocked by default. Only these may run them.
+# Add a package here only after checking why it needs a script (`pnpm approve-builds`).
+onlyBuiltDependencies:
+    - esbuild
+    - workerd

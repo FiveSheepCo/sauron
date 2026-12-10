@@ -1,0 +1,8 @@
+{
+    // Editor entry point. `pnpm typecheck` checks both projects separately.
+    "files": [],
+    "references": [
+        { "path": "./tsconfig.worker.json" },
+        { "path": "./tsconfig.app.json" }
+    ]
+}

@@ -1,0 +1,17 @@
+{
+    // React app: DOM types. It imports the API's types from src/worker for the
+    // typed Hono client, so the generated Env types are included as well.
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+        "lib": ["ESNext", "DOM", "DOM.Iterable"],
+        "types": ["vite/client"],
+        "jsx": "react-jsx"
+    },
+    "include": [
+        "src/client",
+        "src/shared",
+        "cloudflare.config.ts",
+        "sauron.cloudflare.ts",
+        ".cloudflare/types"
+    ]
+}

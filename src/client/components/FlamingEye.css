@@ -1,0 +1,11 @@
+/* The eye's fire is drawn by a WebGL shader; its glow is part of the drawing, so no CSS filters. */
+.flaming-eye {
+    display: block;
+    aspect-ratio: 16 / 9;
+    height: auto;
+}
+
+img.flaming-eye {
+    object-fit: contain;
+    padding: 18%;
+}

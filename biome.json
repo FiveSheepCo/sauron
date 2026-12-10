@@ -1,0 +1,46 @@
+{
+    "$schema": "https://biomejs.dev/schemas/2.6.6/schema.json",
+    "files": {
+        "includes": [
+            "**",
+            "!**/dist",
+            "!**/.cloudflare",
+            "!**/.wrangler",
+            "!**/*.md"
+        ]
+    },
+    "linter": {
+        "enabled": true,
+        "rules": {
+            "preset": "recommended",
+            "suspicious": {
+                "useAwait": "warn"
+            },
+            "nursery": {
+                "noMisusedPromises": "warn",
+                "noFloatingPromises": "error"
+            }
+        }
+    },
+    "formatter": {
+        "enabled": true,
+        "indentStyle": "space",
+        "indentWidth": 4,
+        "lineEnding": "lf"
+    },
+    "assist": {
+        "enabled": true
+    },
+    "javascript": {
+        "formatter": {
+            "semicolons": "asNeeded",
+            "quoteStyle": "single",
+            "arrowParentheses": "asNeeded"
+        }
+    },
+    "vcs": {
+        "enabled": true,
+        "clientKind": "git",
+        "useIgnoreFile": true
+    }
+}

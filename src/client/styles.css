@@ -1,0 +1,1819 @@
+/*
+ * Light and dark themes follow the OS/browser setting (prefers-color-scheme).
+ * All colors are tokens; components never hard-code theme colors.
+ *
+ * Neutral surfaces and ink, so the eye stays the only warm thing on the page. Status colors
+ * are reserved for status, and always come with a distinct icon shape and a text label.
+ */
+:root {
+    color-scheme: light dark;
+
+    --page: #f2f2ef;
+    --surface: #fcfcfb;
+    --surface-muted: #f2f2ef;
+    --border: rgb(11 11 11 / 0.1);
+    --divider: #e6e5df;
+    --ink: #0b0b0b;
+    --ink-secondary: #52514e;
+    --ink-muted: #7a7973;
+
+    --good: #0ca30c;
+    --warning: #fab219;
+    /* Warning as a line on the light surface, where the fill color is too faint (3:1). */
+    --warning-line: #b98100;
+    --critical: #d03b3b;
+    --unknown: #898781;
+    --on-status: #ffffff;
+    --on-warning: #0b0b0b;
+
+    /* Chart series (categorical slots 1 and 3), never used for status. */
+    --series-spend: #2a78d6;
+    --series-proceeds: #1baf7a;
+
+    --shadow: 0 1px 2px rgb(11 11 11 / 0.04), 0 4px 16px rgb(11 11 11 / 0.04);
+    --radius: 14px;
+    --font:
+        system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue",
+        sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --page: #0d0d0d;
+        --surface: #1a1a19;
+        --surface-muted: #232321;
+        --border: rgb(255 255 255 / 0.1);
+        --divider: #2c2c2a;
+        --ink: #f0efec;
+        --ink-secondary: #c3c2b7;
+        --ink-muted: #898781;
+
+        --warning-line: #fab219;
+
+        --shadow: none;
+
+        --series-spend: #3987e5;
+        --series-proceeds: #199e70;
+    }
+}
+
+*,
+*::before,
+*::after {
+    box-sizing: border-box;
+}
+
+html,
+body {
+    margin: 0;
+    background: var(--page);
+    color: var(--ink);
+    font-family: var(--font);
+    font-size: 16px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p {
+    margin: 0;
+}
+
+ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.page {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 24px 16px 48px;
+}
+
+/* Masthead: the eye on top, the name below it. */
+.masthead {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding-block: 0 12px;
+}
+
+.masthead-eye {
+    width: min(380px, 90vw);
+    height: auto;
+}
+
+/* Hidden visually but still read by screen readers. */
+.visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    padding: 0;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    border: 0;
+}
+
+.whoami {
+    position: absolute;
+    top: 0;
+    right: 0;
+    font-size: 0.85rem;
+    color: var(--ink-muted);
+}
+
+@media (max-width: 600px) {
+    .whoami {
+        position: static;
+        order: -1;
+        margin-bottom: 8px;
+    }
+}
+
+.content {
+    display: grid;
+    gap: 20px;
+}
+
+.notice {
+    text-align: center;
+    color: var(--ink-secondary);
+}
+
+/* Status icons: the shape carries the status, the color reinforces it. */
+.status-icon {
+    flex-shrink: 0;
+    display: block;
+}
+
+.status-icon-mark {
+    fill: none;
+    stroke: var(--on-status);
+    stroke-width: 1.8;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+}
+
+.status-icon-good .status-icon-fill {
+    fill: var(--good);
+}
+
+.status-icon-critical .status-icon-fill {
+    fill: var(--critical);
+}
+
+.status-icon-warning .status-icon-fill {
+    fill: var(--warning);
+    stroke: var(--warning);
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+}
+
+.status-icon-warning .status-icon-mark {
+    stroke: var(--on-warning);
+}
+
+/* Caution: an outlined triangle, quieter than warning's filled one. */
+.status-icon-outline {
+    fill: none;
+    stroke: var(--warning-line);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+}
+
+.status-icon-caution .status-icon-mark {
+    stroke: var(--warning-line);
+    stroke-width: 1.6;
+}
+
+.status-icon-notice .status-icon-outline,
+.status-icon-notice .status-icon-mark {
+    stroke: var(--ink-secondary);
+    stroke-width: 1.6;
+}
+
+.status-icon-ring {
+    fill: none;
+    stroke: var(--unknown);
+    stroke-width: 1.6;
+    stroke-dasharray: 2.6 2.4;
+}
+
+.status-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 0.875rem;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--ink);
+}
+
+/* Overall status */
+.summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 4px 0 8px;
+}
+
+.summary-title {
+    font-size: 1.25rem;
+    font-weight: 650;
+    line-height: 1.3;
+}
+
+.summary-meta {
+    font-size: 0.875rem;
+    color: var(--ink-muted);
+}
+
+/* Services */
+.services {
+    display: grid;
+    gap: 16px;
+}
+
+.service {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+}
+
+.service-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 16px 20px;
+}
+
+.service-title {
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    column-gap: 12px;
+}
+
+.service-title h3 {
+    font-size: 1.05rem;
+    font-weight: 650;
+    white-space: nowrap;
+}
+
+.service-description {
+    font-size: 0.875rem;
+    color: var(--ink-muted);
+}
+
+/* Open incidents, between the header and the checks */
+.incidents {
+    display: grid;
+    gap: 8px;
+    padding: 0 20px 16px;
+}
+
+.incident {
+    display: flex;
+    gap: 10px;
+    align-items: flex-start;
+    padding: 10px 12px;
+    border-radius: 10px;
+    border: 1px solid;
+}
+
+.incident .status-icon {
+    margin-top: 3px;
+}
+
+.incident-critical {
+    background: color-mix(in srgb, var(--critical) 10%, var(--surface));
+    border-color: color-mix(in srgb, var(--critical) 35%, var(--surface));
+}
+
+.incident-warning {
+    background: color-mix(in srgb, var(--warning) 12%, var(--surface));
+    border-color: color-mix(in srgb, var(--warning) 40%, var(--surface));
+}
+
+.incident-title {
+    font-size: 0.9rem;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
+.incident-meta {
+    font-size: 0.8rem;
+    color: var(--ink-secondary);
+}
+
+/* Checks: rows separated by hairlines, aligned in columns */
+.checks {
+    border-top: 1px solid var(--divider);
+}
+
+.check {
+    display: grid;
+    grid-template-columns: 16px minmax(170px, 1fr) minmax(0, 1.6fr) 72px 76px;
+    grid-template-areas:
+        "icon name summary latency time"
+        ". uptime uptime uptime uptime"
+        ". components components components components"
+        ". notices notices notices notices";
+    column-gap: 14px;
+    align-items: center;
+    padding: 12px 20px;
+}
+
+.check + .check {
+    border-top: 1px solid var(--divider);
+}
+
+.check-icon {
+    grid-area: icon;
+}
+
+.check-name {
+    grid-area: name;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+}
+
+.check-title {
+    font-size: 0.925rem;
+    font-weight: 600;
+}
+
+.check-kind {
+    font-size: 0.775rem;
+    color: var(--ink-muted);
+}
+
+.check-summary {
+    grid-area: summary;
+    font-size: 0.875rem;
+    color: var(--ink-secondary);
+    overflow-wrap: anywhere;
+}
+
+.check-critical .check-summary {
+    color: var(--ink);
+    font-weight: 500;
+}
+
+.check-latency,
+.check-time {
+    font-size: 0.825rem;
+    color: var(--ink-muted);
+    text-align: right;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+}
+
+.check-latency {
+    grid-area: latency;
+}
+
+.check-time {
+    grid-area: time;
+}
+
+/* A check's individual parts, such as each dependency */
+/* Lasting conditions on a check, such as spend above half of proceeds: quiet, in ink. */
+.check-notices {
+    grid-area: notices;
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.check-notice {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 0.825rem;
+    color: var(--ink-secondary);
+}
+
+.check-notice .status-icon {
+    align-self: center;
+}
+
+.check-notice a {
+    color: var(--ink);
+    font-weight: 500;
+}
+
+.check-notice-since {
+    color: var(--ink-muted);
+    white-space: nowrap;
+}
+
+.components {
+    grid-area: components;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+
+.component {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 10px 3px 7px;
+    border-radius: 999px;
+    background: var(--surface-muted);
+    border: 1px solid var(--border);
+    font-size: 0.8rem;
+}
+
+/* One chip per line, with the names and details lined up in columns. */
+.components-stacked {
+    display: grid;
+    grid-template-columns: auto auto minmax(0, auto);
+    justify-content: start;
+}
+
+.components-stacked .component {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    border-radius: 10px;
+}
+
+/* Too narrow for columns: the details go under the name. */
+@media (max-width: 600px) {
+    .components-stacked {
+        grid-template-columns: minmax(0, 1fr);
+    }
+
+    .components-stacked .component {
+        grid-template-columns: auto minmax(0, 1fr);
+        row-gap: 1px;
+    }
+
+    .components-stacked .component-detail {
+        grid-column: 2;
+    }
+}
+
+.component-name {
+    font-weight: 550;
+}
+
+.component-detail {
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.component-failed {
+    background: color-mix(in srgb, var(--critical) 10%, var(--surface));
+    border-color: color-mix(in srgb, var(--critical) 35%, var(--surface));
+}
+
+.component-failed .component-detail {
+    color: var(--ink-secondary);
+}
+
+/* Narrow screens: name and timing on one line, the summary below */
+@media (max-width: 720px) {
+    .service-header {
+        align-items: flex-start;
+    }
+
+    .service-title {
+        flex-direction: column;
+    }
+
+    .service-title h3 {
+        white-space: normal;
+    }
+
+    .check {
+        grid-template-columns: 16px minmax(0, 1fr) auto;
+        grid-template-areas:
+            "icon name time"
+            ". summary latency"
+            "uptime uptime uptime"
+            "components components components"
+            "notices notices notices";
+        row-gap: 4px;
+        padding: 12px 16px;
+    }
+
+    .components {
+        gap: 5px;
+    }
+
+    .component {
+        padding: 2px 8px 2px 6px;
+        font-size: 0.75rem;
+        gap: 5px;
+    }
+
+    .check-icon {
+        align-self: start;
+        margin-top: 3px;
+    }
+}
+
+/* Footer: Sauron's own status, kept quiet */
+.footer {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 6px 16px;
+    margin-top: 32px;
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+}
+
+.footer-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+
+/* Manual runs */
+.summary {
+    flex-wrap: wrap;
+}
+
+.run-now {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    margin-left: 12px;
+}
+
+.button {
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 600;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 6px 14px;
+    cursor: pointer;
+    font-variant-numeric: tabular-nums;
+}
+
+.button:hover:not(:disabled) {
+    background: var(--surface-muted);
+}
+
+.button:focus-visible {
+    outline: 2px solid var(--ink-secondary);
+    outline-offset: 2px;
+}
+
+.button:disabled {
+    cursor: default;
+    color: var(--ink-muted);
+}
+
+.run-now-error {
+    font-size: 0.8rem;
+    color: var(--critical);
+}
+
+/* All checks: the status as the page's heading, with the run button and range on the right. */
+.summary-heading {
+    justify-content: flex-start;
+    gap: 12px 14px;
+    padding: 4px 4px 0;
+}
+
+.summary-heading .summary-text {
+    flex: 1;
+    min-width: min(16rem, 100%);
+}
+
+.summary-heading .run-now {
+    margin-left: 0;
+}
+
+@media (max-width: 600px) {
+    .run-now {
+        margin-left: 0;
+        width: 100%;
+    }
+}
+
+/* AI spend vs proceeds */
+.costs {
+    display: grid;
+    gap: 12px;
+    margin-top: 12px;
+}
+
+.costs-header h2 {
+    font-size: 1.05rem;
+    font-weight: 650;
+}
+
+.costs-meta,
+.costs-footnote {
+    font-size: 0.825rem;
+    color: var(--ink-muted);
+}
+
+.costs-footnote a {
+    color: inherit;
+}
+
+.costs-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr));
+    gap: 16px;
+}
+
+.cost-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 16px 20px;
+    min-width: 0;
+}
+
+.cost-card-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.cost-card-header h3 {
+    font-size: 1rem;
+    font-weight: 650;
+}
+
+.cost-share {
+    font-size: 0.875rem;
+    font-weight: 600;
+    color: var(--ink-secondary);
+    white-space: nowrap;
+}
+
+.cost-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 8px 16px;
+    margin: 12px 0;
+}
+
+.cost-stats dt {
+    font-size: 0.775rem;
+    color: var(--ink-muted);
+}
+
+.cost-stats dd {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.cost-of {
+    font-size: 0.825rem;
+    font-weight: 500;
+    color: var(--ink-muted);
+}
+
+.cost-chart {
+    margin-top: 4px;
+}
+
+/* Navigation */
+/* One row; on narrow screens it scrolls sideways instead of wrapping. */
+.nav {
+    display: flex;
+    gap: 4px;
+    margin-top: 4px;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 2px;
+}
+
+.nav::-webkit-scrollbar {
+    display: none;
+}
+
+.nav-link {
+    display: inline-flex;
+    flex: none;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 0.875rem;
+    font-weight: 550;
+    white-space: nowrap;
+    color: var(--ink-secondary);
+    text-decoration: none;
+}
+
+/* Open incidents: a count in a neutral pill, so it doesn't pose as a status color. */
+.nav-count {
+    min-width: 18px;
+    padding: 0 6px;
+    border-radius: 999px;
+    background: var(--ink);
+    color: var(--surface);
+    font-size: 0.7rem;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+}
+
+.nav-link:hover {
+    background: var(--surface-muted);
+}
+
+.nav-link[data-status="active"] {
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 3px 11px;
+}
+
+.nav-link:focus-visible,
+.filter-link:focus-visible,
+.tile-toggle:focus-visible,
+.panel-link:focus-visible,
+.incident-row-title:focus-visible,
+.back-link:focus-visible {
+    outline: 2px solid var(--ink-secondary);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+/* History range switch, in the page's heading */
+.segmented {
+    flex: none;
+    display: inline-flex;
+    gap: 2px;
+    margin: 0;
+    padding: 2px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+}
+
+.segmented-option {
+    position: relative;
+    cursor: pointer;
+}
+
+.segmented-option input {
+    position: absolute;
+    opacity: 0;
+    inset: 0;
+    margin: 0;
+    cursor: pointer;
+}
+
+.segmented-option span {
+    display: block;
+    padding: 3px 12px;
+    border-radius: 999px;
+    font-size: 0.8rem;
+    font-weight: 550;
+    color: var(--ink-secondary);
+}
+
+.segmented-option input:checked + span {
+    background: var(--surface-muted);
+    color: var(--ink);
+}
+
+.segmented-option input:focus-visible + span {
+    outline: 2px solid var(--ink-secondary);
+    outline-offset: 1px;
+}
+
+/* Uptime bars: one cell per hour or day, with the share of passing runs next to them. */
+.uptime {
+    grid-area: uptime;
+    display: flex;
+    transition: opacity 0.2s ease;
+    align-items: center;
+    gap: 10px;
+    margin-top: 8px;
+}
+
+.uptime-bar {
+    display: flex;
+    flex: 1;
+    height: 16px;
+    min-width: 0;
+}
+
+.uptime-bar-wide {
+    gap: 2px;
+}
+
+.uptime-bar-dense {
+    gap: 1px;
+}
+
+.uptime-cell {
+    flex: 1;
+    min-width: 1px;
+    border-radius: 2px;
+}
+
+.uptime-empty {
+    background: var(--divider);
+}
+
+.uptime-good {
+    background: var(--good);
+}
+
+/* No run was due: a lighter shade of the last run's result, so expected quiet isn't a gap. */
+.uptime-idle {
+    background: color-mix(in srgb, var(--good) 38%, var(--divider));
+}
+
+.uptime-idle-failing {
+    background: color-mix(in srgb, var(--critical) 38%, var(--divider));
+}
+
+.uptime-warning {
+    background: var(--warning);
+}
+
+.uptime-critical {
+    background: var(--critical);
+}
+
+.uptime-value {
+    width: 56px;
+    text-align: right;
+    font-size: 0.775rem;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-muted);
+}
+
+/* Panels: incidents and other lists outside the service cards */
+.panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    padding: 16px 20px;
+    min-width: 0;
+}
+
+.panel-header {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 8px;
+}
+
+.panel-header h2 {
+    font-size: 1.05rem;
+    font-weight: 650;
+}
+
+.panel-link,
+.back-link {
+    font-size: 0.85rem;
+    font-weight: 550;
+    color: var(--ink-secondary);
+}
+
+.panel-meta,
+.panel-empty {
+    font-size: 0.85rem;
+    color: var(--ink-muted);
+}
+
+.panel-footer {
+    display: flex;
+    justify-content: center;
+    padding-top: 12px;
+}
+
+.incident-list {
+    transition: opacity 0.2s ease;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.incident-row {
+    display: grid;
+    grid-template-columns: 16px minmax(0, 1fr);
+    column-gap: 14px;
+    padding: 12px 0;
+}
+
+.incident-row + .incident-row {
+    border-top: 1px solid var(--divider);
+}
+
+.incident-row .status-icon {
+    margin-top: 3px;
+}
+
+.incident-row-title {
+    font-size: 0.925rem;
+    font-weight: 600;
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.incident-row-title:hover {
+    text-decoration: underline;
+}
+
+.incident-row-message {
+    margin-top: 2px;
+    font-size: 0.875rem;
+    color: var(--ink-secondary);
+    overflow-wrap: anywhere;
+}
+
+/* The pinned (or only) note, under an incident in lists: quoted, a few lines at most. */
+.incident-row-note {
+    margin: 6px 0 2px;
+    padding: 2px 0 2px 10px;
+    border-left: 2px solid var(--divider);
+}
+
+.incident-row-note-meta {
+    font-size: 0.775rem;
+    color: var(--ink-muted);
+}
+
+.incident-row-note-body {
+    margin-top: 1px;
+    font-size: 0.85rem;
+    color: var(--ink);
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+}
+
+.incident-row-meta {
+    margin-top: 2px;
+    font-size: 0.775rem;
+    color: var(--ink-muted);
+}
+
+/* One incident */
+.incident-detail {
+    display: grid;
+    gap: 16px;
+}
+
+.incident-detail-header {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+}
+
+.incident-detail-header h2 {
+    font-size: 1.15rem;
+    font-weight: 650;
+}
+
+.incident-detail-header .status-icon {
+    margin-top: 2px;
+}
+
+.facts {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px 20px;
+    margin: 0;
+    padding: 12px 0;
+    border-block: 1px solid var(--divider);
+}
+
+.facts-wide {
+    grid-column: 1 / -1;
+}
+
+.facts dt {
+    font-size: 0.775rem;
+    color: var(--ink-muted);
+}
+
+.facts dd {
+    margin: 0;
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+}
+
+.timeline-heading {
+    font-size: 0.95rem;
+    font-weight: 650;
+}
+
+.timeline {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.timeline-event {
+    display: grid;
+    grid-template-columns: 150px minmax(0, 1fr);
+    column-gap: 16px;
+    padding: 10px 0;
+}
+
+.timeline-event + .timeline-event {
+    border-top: 1px solid var(--divider);
+}
+
+.timeline-time {
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.timeline-type {
+    font-size: 0.8rem;
+    font-weight: 650;
+    color: var(--ink-secondary);
+}
+
+.timeline-message {
+    margin-top: 2px;
+    font-size: 0.875rem;
+    overflow-wrap: anywhere;
+}
+
+/* An incident's number (#12) before its title. */
+.incident-number {
+    color: var(--ink-muted);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+}
+
+/* `#12` in a note, linking to incident 12. */
+.mention {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: underline;
+    text-decoration-color: var(--ink-muted);
+    text-underline-offset: 2px;
+}
+
+.mention:hover {
+    text-decoration-color: var(--ink);
+}
+
+/* Incidents a note mentions, and incidents whose notes mention this one. */
+.related {
+    margin-bottom: 8px;
+}
+
+.related-group + .related-group {
+    margin-top: 8px;
+}
+
+.related-label {
+    font-size: 0.775rem;
+    color: var(--ink-muted);
+}
+
+.related-list {
+    list-style: none;
+    margin: 4px 0 0;
+    padding: 0;
+    display: grid;
+    gap: 4px;
+}
+
+.related-item {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    font-size: 0.875rem;
+}
+
+.related-item .status-icon {
+    align-self: center;
+}
+
+.related-item a {
+    color: inherit;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.related-item a:hover {
+    text-decoration: underline;
+}
+
+.related-meta {
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+}
+
+/* An incident's notes: a small thread, newest first. Neutral ink only, no status colors. */
+.notes {
+    margin-bottom: 8px;
+}
+
+.note-form {
+    display: grid;
+    gap: 8px;
+}
+
+.note-input {
+    font: inherit;
+    font-size: 0.875rem;
+    color: var(--ink);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 12px;
+    resize: vertical;
+    min-height: 4.5em;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+.note-input::placeholder {
+    color: var(--ink-muted);
+}
+
+.note-input:focus-visible {
+    outline: 2px solid var(--ink-secondary);
+    outline-offset: 1px;
+}
+
+.note-form-actions {
+    display: flex;
+    justify-content: flex-end;
+    align-items: center;
+    gap: 12px;
+}
+
+.notes-empty {
+    margin-top: 10px;
+    font-size: 0.85rem;
+    color: var(--ink-muted);
+}
+
+.note-list {
+    list-style: none;
+    margin: 10px 0 0;
+    padding: 0;
+}
+
+.note {
+    padding: 10px 0;
+}
+
+.note + .note {
+    border-top: 1px solid var(--divider);
+}
+
+.note-header {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+}
+
+.note-author {
+    font-size: 0.85rem;
+    font-weight: 650;
+}
+
+.note-time {
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.note-pinned {
+    font-size: 0.725rem;
+    font-weight: 650;
+    color: var(--ink-secondary);
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    padding: 0 7px;
+}
+
+.note-actions {
+    margin-left: auto;
+    display: flex;
+    gap: 12px;
+}
+
+.note-action {
+    font: inherit;
+    font-size: 0.775rem;
+    color: var(--ink-muted);
+    background: none;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    text-decoration: underline;
+}
+
+.note-action:hover:not(:disabled) {
+    color: var(--ink);
+}
+
+.note-action:focus-visible {
+    outline: 2px solid var(--ink-secondary);
+    outline-offset: 2px;
+}
+
+.note-body {
+    margin-top: 4px;
+    font-size: 0.875rem;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.evidence-error {
+    margin-top: 4px;
+    font-size: 0.8rem;
+    color: var(--ink-secondary);
+}
+
+.evidence .components {
+    margin-top: 6px;
+}
+
+@media (max-width: 600px) {
+    .panel {
+        padding: 14px 16px;
+    }
+
+    .timeline-event {
+        grid-template-columns: minmax(0, 1fr);
+        row-gap: 2px;
+    }
+}
+
+/* An area page's heading */
+.area-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    padding: 4px 4px 0;
+}
+
+.area-title-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 14px;
+}
+
+.area-title-line .status-label {
+    align-self: center;
+}
+
+.area-title h2 {
+    font-size: 1.35rem;
+    font-weight: 650;
+    line-height: 1.3;
+}
+
+.area-description {
+    font-size: 0.875rem;
+    color: var(--ink-muted);
+}
+
+.area-link {
+    color: var(--ink-secondary);
+    font-weight: 550;
+}
+
+.area-link:hover {
+    color: var(--ink);
+}
+
+.area-link:focus-visible {
+    outline: 2px solid var(--ink-secondary);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+/*
+ * Status page: one panel with a row per area. The rows share the panel's columns (subgrid), so
+ * names, statuses, and toggles line up, and nothing is left uneven beside a taller area.
+ */
+.areas {
+    display: grid;
+    grid-template-columns: minmax(7rem, max-content) minmax(0, 1fr) auto;
+    column-gap: 24px;
+    padding-top: 4px;
+    padding-bottom: 4px;
+}
+
+.area-row {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: subgrid;
+    align-items: baseline;
+    row-gap: 8px;
+    padding: 12px 0;
+}
+
+.area-row + .area-row {
+    border-top: 1px solid var(--divider);
+}
+
+.area-row-name {
+    font-size: 1.05rem;
+    font-weight: 650;
+}
+
+.area-row-name a {
+    color: var(--ink);
+    text-decoration: none;
+}
+
+.area-row-name a:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+}
+
+.area-row-name a:focus-visible {
+    outline: 2px solid var(--ink-secondary);
+    outline-offset: 2px;
+    border-radius: 4px;
+}
+
+.area-row-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 4px 12px;
+    min-width: 0;
+}
+
+.area-row-status .status-label {
+    align-self: center;
+}
+
+.area-row-count {
+    font-size: 0.875rem;
+    color: var(--ink-secondary);
+}
+
+/* Problems, notices, numbers, and details go under the status, across to the toggle. */
+.area-row-extra {
+    grid-column: 2 / -1;
+}
+
+.tile-problems {
+    display: grid;
+    gap: 4px;
+    font-size: 0.85rem;
+}
+
+.tile-problems li {
+    display: grid;
+    grid-template-columns: 12px minmax(0, 1fr);
+    gap: 8px;
+    align-items: baseline;
+    overflow-wrap: anywhere;
+}
+
+.tile-problems strong {
+    font-weight: 600;
+}
+
+.tile-notice {
+    color: var(--ink-secondary);
+}
+
+.tile-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px 16px;
+    margin: 0;
+    padding: 10px 0 0;
+    border-top: 1px solid var(--divider);
+}
+
+.tile-stats dt {
+    font-size: 0.75rem;
+    color: var(--ink-muted);
+}
+
+.tile-stats dd {
+    margin: 0;
+    font-size: 0.95rem;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+}
+
+.tile-items {
+    border-top: 1px solid var(--divider);
+}
+
+.tile-item {
+    display: grid;
+    grid-template-columns: 14px minmax(8rem, 14rem) minmax(0, 1fr) auto;
+    grid-template-areas: "icon name detail uptime";
+    column-gap: 12px;
+    padding: 8px 0;
+    font-size: 0.85rem;
+}
+
+.tile-item + .tile-item {
+    border-top: 1px solid var(--divider);
+}
+
+.tile-item .status-icon {
+    grid-area: icon;
+    margin-top: 3px;
+}
+
+.tile-item-name {
+    grid-area: name;
+    font-weight: 600;
+    min-width: 0;
+}
+
+.tile-item-detail {
+    grid-area: detail;
+    color: var(--ink-muted);
+    overflow-wrap: anywhere;
+}
+
+.tile-item-uptime {
+    grid-area: uptime;
+    font-size: 0.775rem;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.tile-toggle {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: 0.85rem;
+    font-weight: 550;
+    color: var(--ink-secondary);
+    cursor: pointer;
+}
+
+.tile-toggle:hover,
+.panel-link:hover {
+    color: var(--ink);
+}
+
+/* Websites: one row per site */
+.sites {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.875rem;
+}
+
+.sites th,
+.sites td {
+    padding: 10px 12px;
+    text-align: left;
+    vertical-align: middle;
+    border-top: 1px solid var(--divider);
+}
+
+.sites th:first-child,
+.sites td:first-child {
+    padding-left: 20px;
+}
+
+.sites th:last-child,
+.sites td:last-child {
+    padding-right: 20px;
+}
+
+.sites thead th {
+    font-size: 0.75rem;
+    font-weight: 550;
+    color: var(--ink-muted);
+}
+
+.site-name {
+    font-weight: 600;
+    white-space: nowrap;
+}
+
+.site-status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    white-space: nowrap;
+}
+
+.site-message {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.8rem;
+    color: var(--ink-secondary);
+}
+
+.site-number {
+    white-space: nowrap;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+}
+
+.sites-history {
+    width: 38%;
+}
+
+.sites .uptime {
+    margin-top: 0;
+}
+
+/* Incident filter by area */
+.filter {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.filter-link {
+    padding: 3px 12px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font-size: 0.825rem;
+    font-weight: 550;
+    color: var(--ink-secondary);
+    text-decoration: none;
+}
+
+.filter-link:hover {
+    background: var(--surface-muted);
+}
+
+.filter-link[data-status="active"] {
+    color: var(--ink);
+    background: var(--surface);
+    border-color: var(--border);
+}
+
+/* Narrow: the name and toggle on one line, everything else below. */
+@media (max-width: 600px) {
+    .areas {
+        grid-template-columns: minmax(0, 1fr) auto;
+    }
+
+    .area-row-name {
+        grid-row: 1;
+        grid-column: 1;
+    }
+
+    .area-row-toggle {
+        grid-row: 1;
+        grid-column: 2;
+    }
+
+    .tile-item {
+        grid-template-columns: 14px minmax(0, 1fr) auto;
+        grid-template-areas:
+            "icon name uptime"
+            ". detail detail";
+        column-gap: 10px;
+    }
+
+    .area-row-status,
+    .area-row-extra {
+        grid-column: 1 / -1;
+    }
+}
+
+@media (max-width: 600px) {
+    .area-header {
+        align-items: flex-start;
+    }
+
+    /* Too narrow for columns: each site stacks its name and status above its history. */
+    .sites thead {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+
+    .sites,
+    .sites tbody {
+        display: block;
+    }
+
+    .sites tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "name status"
+            "history history";
+        gap: 6px 12px;
+        padding: 10px 16px;
+        border-top: 1px solid var(--divider);
+    }
+
+    .sites tbody th,
+    .sites tbody td {
+        display: block;
+        padding: 0;
+        border: 0;
+    }
+
+    .sites tbody th:first-child,
+    .sites tbody td:last-child {
+        padding: 0;
+    }
+
+    .sites .site-name {
+        grid-area: name;
+    }
+
+    .sites tbody td:nth-child(2) {
+        grid-area: status;
+        text-align: right;
+    }
+
+    .sites tbody .sites-optional {
+        display: none;
+    }
+
+    .sites tbody .sites-history {
+        grid-area: history;
+        width: auto;
+    }
+}
+
+/*
+ * Loading transitions. While a new history range or incident filter loads, the previous data
+ * stays on screen, dimmed, instead of vanishing.
+ */
+.stale .uptime,
+.stale .incident-list {
+    opacity: 0.45;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .uptime,
+    .incident-list {
+        transition: none;
+    }
+}
+
+/*
+ * Page changes (View Transitions API, started by the router): the page cross-fades quickly,
+ * the eye keeps burning instead of being frozen into the fade, and the active nav pill slides
+ * to its new place. Browsers without the API just switch pages.
+ */
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 0.16s;
+}
+
+.masthead-eye {
+    view-transition-name: eye;
+}
+
+::view-transition-old(eye) {
+    display: none;
+}
+
+::view-transition-new(eye) {
+    animation: none;
+}
+
+.nav-link[data-status="active"] {
+    view-transition-name: nav-active;
+}
+
+::view-transition-group(nav-active) {
+    animation-duration: 0.22s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation: none;
+    }
+}
+
+/* Placeholders while a page's first data loads (Skeleton.tsx). */
+.skeleton {
+    display: block;
+    height: 12px;
+    border-radius: 6px;
+    background: var(--divider);
+}
+
+.skeleton-tall {
+    height: 18px;
+}
+
+.skeleton-circle {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    flex: none;
+}
+
+.skeleton-bar {
+    flex: 1;
+    height: 16px;
+    border-radius: 3px;
+}
+
+.skeleton-summary {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.skeleton-stack {
+    display: grid;
+    gap: 10px;
+}
+
+.skeleton-cards {
+    gap: 16px;
+}
+
+.skeleton-card {
+    display: grid;
+    gap: 14px;
+    padding: 18px 20px;
+}
+
+.skeleton-row {
+    display: grid;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--divider);
+}
+
+.skeleton-area {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    padding: 4px 0;
+}
+
+.skeleton-area + .skeleton-area {
+    padding-top: 14px;
+    border-top: 1px solid var(--divider);
+}
+
+.skeleton-row .skeleton-bar {
+    flex: none;
+    width: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .skeleton {
+        animation: skeleton-pulse 1.6s ease-in-out infinite;
+    }
+}
+
+@keyframes skeleton-pulse {
+    50% {
+        opacity: 0.5;
+    }
+}

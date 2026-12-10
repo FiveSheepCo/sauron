@@ -1,0 +1,20 @@
+{
+    // Worker, config files, and tests: Workers runtime types, no DOM.
+    "extends": "./tsconfig.base.json",
+    "compilerOptions": {
+        "lib": ["ESNext"],
+        "types": ["vite/client", "node"]
+    },
+    // TypeScript wildcards skip dot-directories, so .cloudflare/types is listed explicitly.
+    "include": [
+        "src/worker",
+        "src/shared",
+        "test",
+        "cloudflare.config.ts",
+        "sauron.config.ts",
+        "sauron.cloudflare.ts",
+        "vite.config.ts",
+        "vitest.config.ts",
+        ".cloudflare/types"
+    ]
+}
