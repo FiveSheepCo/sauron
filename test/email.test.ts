@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
     emailRoutingKind,
     emailSendingKind,
+    emailSendingQuotaKind,
 } from '../src/worker/monitoring/checks/email.ts'
 
 const NOW = Date.UTC(2026, 11, 11, 12, 0)
@@ -161,5 +162,74 @@ describe('email routing', () => {
         await expect(
             emailRoutingKind.run({ zoneId: 'zone-1', within: '1h' }, context),
         ).rejects.toThrow('Cloudflare analytics returned no zone')
+    })
+})
+
+describe('email sending quota', () => {
+    function stubLimits(result: unknown, status = 200) {
+        const urls: string[] = []
+        vi.stubGlobal('fetch', (url: string) => {
+            urls.push(url)
+            return Promise.resolve(
+                new Response(
+                    JSON.stringify({ success: status === 200, result }),
+                    {
+                        status,
+                    },
+                ),
+            )
+        })
+        return urls
+    }
+
+    it('reports what was sent against the daily quota', async () => {
+        const urls = stubLimits({
+            quota: { value: 200, unit: 'day' },
+            usage: { sent: 150, over_quota: false, resets_at: null },
+            recipient_mode: 'arbitrary',
+        })
+        await expect(emailSendingQuotaKind.run({}, context)).resolves.toEqual({
+            status: 'pass',
+            message: '150 of 200 emails sent today',
+            metrics: {
+                quota: 200,
+                sent: 150,
+                usedShare: 0.75,
+                overQuota: 0,
+                verifiedOnly: 0,
+            },
+        })
+        expect(urls).toEqual([
+            'https://api.cloudflare.com/client/v4/accounts/account/email/sending/limits',
+        ])
+    })
+
+    it('says when the quota is used up, and when only verified addresses are allowed', async () => {
+        stubLimits({
+            quota: { value: 100, unit: 'hour' },
+            usage: { sent: 100, over_quota: true, resets_at: null },
+            recipient_mode: 'verified_only',
+        })
+        const outcome = await emailSendingQuotaKind.run({}, context)
+        expect(outcome.message).toBe(
+            'Quota used up: 100 of 100 emails sent this hour; only to verified addresses',
+        )
+        expect(outcome.metrics).toMatchObject({ overQuota: 1, verifiedOnly: 1 })
+    })
+
+    it('passes without quota metrics while no quota is known', async () => {
+        stubLimits({ quota: null, usage: null, recipient_mode: 'arbitrary' })
+        await expect(emailSendingQuotaKind.run({}, context)).resolves.toEqual({
+            status: 'pass',
+            message: 'No sending quota known yet',
+            metrics: { verifiedOnly: 0 },
+        })
+    })
+
+    it('fails when the limits cannot be read', async () => {
+        stubLimits(null, 403)
+        await expect(emailSendingQuotaKind.run({}, context)).rejects.toThrow(
+            'Reading the Email Sending limits failed with HTTP 403',
+        )
     })
 })

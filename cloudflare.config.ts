@@ -35,7 +35,8 @@ const runQueueTrigger = triggers.queue({
  */
 export const INTEGRATION_SECRETS = {
     // Cloudflare API token: Account Analytics, Workers Metadata (incl. observability and queues), AI
-    // Gateway; all read. Plus zone Analytics on the zones an emailRouting check reads.
+    // Gateway; all read. Plus Email Sending Read for emailSendingQuota, and zone Analytics on the
+    // zones an emailRouting check reads.
     cloudflareApi: ['CLOUDFLARE_API_TOKEN'],
     // Apple: an In-App Purchase key (App Store Server API) and a Sales-role team key (App Store
     // Connect API), both Sauron's own. IDs live next to the keys for simplicity.

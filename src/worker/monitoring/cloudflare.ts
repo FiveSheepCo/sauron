@@ -299,3 +299,44 @@ export async function queueBacklog(
         oldestWrittenAt: body.result?.oldest_message_timestamp_ms ?? 0,
     }
 }
+
+/**
+ * The account's Email Sending quota and today's usage (`/email/sending/limits`). Needs the
+ * token's Email Sending Read permission. `quota` and `usage` are null while Cloudflare
+ * hasn't resolved them.
+ */
+export async function emailSendingLimits(env: Env, signal?: AbortSignal) {
+    const res = await send(
+        `${API}/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/email/sending/limits`,
+        {
+            headers: {
+                Authorization: `Bearer ${secret(env, 'CLOUDFLARE_API_TOKEN')}`,
+            },
+        },
+        signal,
+    )
+    const body = (await res.json().catch(() => ({}))) as {
+        success?: boolean
+        errors?: ApiError[]
+        result?: {
+            quota?: { value: number; unit: 'day' | 'hour' } | null
+            usage?: {
+                sent: number
+                over_quota: boolean
+                resets_at?: string | null
+            } | null
+            recipient_mode?: 'arbitrary' | 'verified_only'
+        }
+    }
+    if (!res.ok || body.success === false)
+        throw failure(
+            'Reading the Email Sending limits',
+            res.status,
+            body.errors,
+        )
+    return {
+        quota: body.result?.quota ?? null,
+        usage: body.result?.usage ?? null,
+        recipientMode: body.result?.recipient_mode,
+    }
+}

@@ -1,8 +1,8 @@
-import { graphql, graphqlZone } from '../cloudflare.ts'
+import { emailSendingLimits, graphql, graphqlZone } from '../cloudflare.ts'
 import { type CheckOptions, defineCheck } from '../definitions.ts'
 import { type Duration, durationMs } from '../duration.ts'
 import { lastWindow, plural } from './cloudflare.ts'
-import type { CheckComponent, CheckKind } from './types.ts'
+import type { CheckComponent, CheckKind, CheckOutcome } from './types.ts'
 
 /** Email analytics arrive with a few minutes' delay. */
 const ANALYTICS_DELAY_MS = 5 * 60_000
@@ -225,4 +225,65 @@ export function emailRouting(
 ) {
     const { zoneId, within = '1h', ...check } = options
     return defineCheck(id, 'emailRouting', { zoneId, within }, check)
+}
+
+// Email Sending quota (account-wide)
+
+export type EmailSendingQuotaParams = Record<string, never>
+
+/**
+ * The account's Email Sending quota and how much of it is used, from
+ * `/email/sending/limits`. Every sending domain in the account shares the one quota, and
+ * once it's used up Cloudflare refuses further mail (`E_DAILY_LIMIT_EXCEEDED`) until it
+ * resets, so sign-in links and the like stop going out. Mail to the account's verified
+ * destination addresses doesn't count. The check fails only when the limits can't be read;
+ * rules on its metrics raise the alerts:
+ * - `quota`, `sent`: the quota and what was sent against it in the current window (a day,
+ *   or an hour)
+ * - `usedShare`: sent ÷ quota (0..1, or more once over)
+ * - `overQuota`: 1 once the quota is used up, else 0
+ * - `verifiedOnly`: 1 when the account may only send to its verified addresses (the
+ *   Workers Free plan), else 0
+ *
+ * Needs the token's Email Sending Read permission. While Cloudflare hasn't resolved a quota
+ * yet, the check passes without the quota metrics.
+ */
+export const emailSendingQuotaKind: CheckKind<EmailSendingQuotaParams> = {
+    integrations: ['cloudflareApi'],
+    async run(_params, { env, signal }): Promise<CheckOutcome> {
+        const { quota, usage, recipientMode } = await emailSendingLimits(
+            env,
+            signal,
+        )
+        const verifiedOnly = recipientMode === 'verified_only' ? 1 : 0
+        const restriction = verifiedOnly ? '; only to verified addresses' : ''
+        if (!quota || !usage)
+            return {
+                status: 'pass',
+                message: `No sending quota known yet${restriction}`,
+                metrics: { verifiedOnly },
+            }
+        const window = quota.unit === 'hour' ? 'this hour' : 'today'
+        const usedShare =
+            quota.value > 0
+                ? Math.round((usage.sent / quota.value) * 1000) / 1000
+                : usage.over_quota
+                  ? 1
+                  : 0
+        return {
+            status: 'pass',
+            message: `${usage.over_quota ? 'Quota used up: ' : ''}${usage.sent} of ${plural(quota.value, 'email')} sent ${window}${restriction}`,
+            metrics: {
+                quota: quota.value,
+                sent: usage.sent,
+                usedShare,
+                overQuota: usage.over_quota ? 1 : 0,
+                verifiedOnly,
+            },
+        }
+    },
+}
+
+export function emailSendingQuota(id: string, options: CheckOptions) {
+    return defineCheck(id, 'emailSendingQuota', {}, options)
 }

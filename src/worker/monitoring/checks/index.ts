@@ -11,7 +11,11 @@ import {
 } from './cloudflare.ts'
 import { cronRunsKind } from './cron.ts'
 import { d1DatabaseKind } from './d1.ts'
-import { emailRoutingKind, emailSendingKind } from './email.ts'
+import {
+    emailRoutingKind,
+    emailSendingKind,
+    emailSendingQuotaKind,
+} from './email.ts'
 import { healthCheckKind } from './health.ts'
 import { modelAliasesKind } from './models.ts'
 import { queueKind } from './queues.ts'
@@ -44,6 +48,7 @@ export const CHECK_KINDS = {
     workersAiUsage: workersAiUsageKind,
     emailSending: emailSendingKind,
     emailRouting: emailRoutingKind,
+    emailSendingQuota: emailSendingQuotaKind,
     history: historyKind,
     modelAliases: modelAliasesKind,
 } satisfies Record<string, CheckKind<never>>
