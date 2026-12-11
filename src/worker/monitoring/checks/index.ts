@@ -9,6 +9,7 @@ import {
     cloudflareInventoryKind,
     workerErrorsKind,
 } from './cloudflare.ts'
+import { cronRunsKind } from './cron.ts'
 import { healthCheckKind } from './health.ts'
 import { modelAliasesKind } from './models.ts'
 import { queueKind } from './queues.ts'
@@ -35,6 +36,7 @@ export const CHECK_KINDS = {
     aiGatewayErrors: aiGatewayErrorsKind,
     cloudflareInventory: cloudflareInventoryKind,
     queue: queueKind,
+    cronRuns: cronRunsKind,
     history: historyKind,
     modelAliases: modelAliasesKind,
 } satisfies Record<string, CheckKind<never>>
