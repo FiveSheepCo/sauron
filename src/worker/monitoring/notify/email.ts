@@ -37,7 +37,10 @@ export function allOf(notifiers: Notifier[]): Notifier {
 
 export type ComposedAlert = { subject: string; text: string; html: string }
 
-/** Builds the alert email. Contains only check names, statuses, and check messages. */
+/**
+ * Builds the alert email. Contains only check names, statuses, and check messages, and for an
+ * incident resolved by hand, who resolved it and the reason they gave.
+ */
 export function composeAlert({
     type,
     incident,
@@ -53,15 +56,19 @@ export function composeAlert({
 
     // The incident's number, so emails and the dashboard can be matched up.
     const tag = incident.number !== undefined ? ` #${incident.number}` : ''
-    const subject = problem
-        ? type === 'resolved'
-            ? `[RESOLVED${tag}] ${problem}`
-            : `[${severity}${tag}] ${type === 'reminder' ? 'Still open: ' : ''}${problem}`
-        : type === 'opened'
-          ? `[${severity}${tag}] ${target} is failing`
-          : type === 'reminder'
-            ? `[${severity}${tag}] Still failing: ${target}`
-            : `[RESOLVED${tag}] ${target} recovered`
+    // Resolved by hand: say who did and why, since nothing recovered on its own.
+    const manual = type === 'resolved' && incident.resolvedBy !== null
+    const subject = manual
+        ? `[RESOLVED${tag}] ${problem ?? target}, resolved by hand`
+        : problem
+          ? type === 'resolved'
+              ? `[RESOLVED${tag}] ${problem}`
+              : `[${severity}${tag}] ${type === 'reminder' ? 'Still open: ' : ''}${problem}`
+          : type === 'opened'
+            ? `[${severity}${tag}] ${target} is failing`
+            : type === 'reminder'
+              ? `[${severity}${tag}] Still failing: ${target}`
+              : `[RESOLVED${tag}] ${target} recovered`
     const incidentUrl =
         incident.number !== undefined
             ? `${dashboardUrl.replace(/\/$/, '')}/incidents/${incident.number}`
@@ -83,7 +90,15 @@ export function composeAlert({
         ],
         ['Started', formatTime(incident.openedAt)],
     ]
-    if (type === 'resolved' && incident.resolvedAt !== null) {
+    if (manual && incident.resolvedAt !== null) {
+        lines.push(['Resolved by', incident.resolvedBy ?? ''])
+        lines.push(['Reason', incident.resolution ?? ''])
+        lines.push(['Resolved', formatTime(incident.resolvedAt)])
+        lines.push([
+            'Open for',
+            formatDuration(incident.resolvedAt - incident.openedAt),
+        ])
+    } else if (type === 'resolved' && incident.resolvedAt !== null) {
         lines.push(['Recovered', formatTime(incident.resolvedAt)])
         lines.push([
             'Duration',
@@ -93,26 +108,31 @@ export function composeAlert({
         lines.push(['Open for', formatDuration(now - incident.openedAt)])
     }
 
-    const intro = problem
-        ? type === 'opened'
-            ? `${problem}.`
+    const intro = manual
+        ? `Resolved by hand: ${problem ?? target}.`
+        : problem
+          ? type === 'opened'
+              ? `${problem}.`
+              : type === 'reminder'
+                ? `Still the case: ${problem}.`
+                : incident.lastNotifiedAt === null
+                  ? `Resolved before the alert could be delivered: ${problem}.`
+                  : `Resolved, no longer the case: ${problem}.`
+          : type === 'opened'
+            ? `${target} is failing.`
             : type === 'reminder'
-              ? `Still the case: ${problem}.`
+              ? `${target} is still failing.`
               : incident.lastNotifiedAt === null
-                ? `Resolved before the alert could be delivered: ${problem}.`
-                : `Resolved, no longer the case: ${problem}.`
-        : type === 'opened'
-          ? `${target} is failing.`
-          : type === 'reminder'
-            ? `${target} is still failing.`
-            : incident.lastNotifiedAt === null
-              ? `${target} failed and recovered before the alert could be delivered.`
-              : `${target} has recovered.`
+                ? `${target} failed and recovered before the alert could be delivered.`
+                : `${target} has recovered.`
     // A notice isn't an outage: say so, so nobody goes looking for one.
-    const note =
-        incident.severity === 'notice' && type === 'opened'
-            ? `This is a notice: no service is affected.${rule?.remindEveryMs === null ? ' The next email comes when it ends.' : ''}`
+    const note = manual
+        ? incident.held
+            ? 'If the condition is still there, no new alert is sent for it until it clears and comes back.'
             : null
+        : incident.severity === 'notice' && type === 'opened'
+          ? `This is a notice: no service is affected.${rule?.remindEveryMs === null ? ' The next email comes when it ends.' : ''}`
+          : null
     const footer = 'Sent by Sauron. Replies to this address are not read.'
 
     const text = [

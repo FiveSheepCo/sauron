@@ -342,6 +342,9 @@ describe('alert email', () => {
         clearStreak: 0,
         lastNotifiedAt: null,
         pendingNotification: 'opened' as const,
+        resolvedBy: null,
+        resolution: null,
+        held: false,
     }
 
     it('describes the incident and escapes check messages in HTML', () => {
@@ -429,6 +432,9 @@ describe('alert email for a titled rule', () => {
             clearStreak: 0,
             lastNotifiedAt: null,
             pendingNotification: 'opened' as const,
+            resolvedBy: null,
+            resolution: null,
+            held: false,
         }
         const opened = composeAlert({
             type: 'opened',

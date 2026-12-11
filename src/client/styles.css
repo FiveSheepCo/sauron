@@ -1035,6 +1035,38 @@ ul {
     overflow-wrap: anywhere;
 }
 
+/* Resolving an incident by hand: a button, then a form asking why. */
+.resolve {
+    display: flex;
+    justify-content: flex-end;
+    margin: 12px 0 4px;
+}
+
+.resolve-form {
+    display: grid;
+    justify-content: stretch;
+}
+
+.resolve-label {
+    font-size: 0.875rem;
+    font-weight: 600;
+}
+
+.button-quiet {
+    border-color: transparent;
+    background: transparent;
+}
+
+.resolution {
+    white-space: pre-wrap;
+}
+
+.resolution-hold {
+    margin-top: 4px;
+    font-size: 0.8rem;
+    color: var(--ink-muted);
+}
+
 .timeline-heading {
     font-size: 0.95rem;
     font-weight: 650;

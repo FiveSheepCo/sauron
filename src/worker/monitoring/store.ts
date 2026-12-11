@@ -45,6 +45,15 @@ export type Incident = {
     clearStreak: number
     lastNotifiedAt: number | null
     pendingNotification: NotificationType | null
+    /** Who resolved it by hand (an Access identity); null when it recovered on its own. */
+    resolvedBy: string | null
+    /** Why it was resolved by hand; null otherwise. */
+    resolution: string | null
+    /**
+     * Resolved by hand while its rule still fires: no new incident opens for the check and rule
+     * until the condition clears.
+     */
+    held: boolean
 }
 
 export type IncidentEventType =
@@ -77,7 +86,7 @@ export function emptyChanges(): Changes {
 export interface Store {
     /** Latest state of the given checks, or of all checks. */
     getStates(checkKeys?: string[]): Promise<CheckState[]>
-    /** Incidents that are open or still have a notification to send. */
+    /** Incidents that are open, still have a notification to send, or are held. */
     getActiveIncidents(checkKeys?: string[]): Promise<Incident[]>
     /** Runs of a check since a time, newest first. */
     getHistory(checkKey: string, since: number): Promise<HistoryEntry[]>
@@ -99,7 +108,8 @@ type StateRow = {
     consecutive_passes: number
 }
 
-type IncidentRow = {
+/** A row of the `incidents` table. */
+export type IncidentRow = {
     id: string
     check_key: string
     service_id: string
@@ -114,6 +124,31 @@ type IncidentRow = {
     last_notified_at: number | null
     pending_notification: NotificationType | null
     number: number | null
+    resolved_by: string | null
+    resolution: string | null
+    held: number
+}
+
+export function incidentFromRow(row: IncidentRow): Incident {
+    return {
+        id: row.id,
+        ...(row.number !== null && { number: row.number }),
+        checkKey: row.check_key,
+        serviceId: row.service_id,
+        ruleId: row.rule_id,
+        severity: row.severity,
+        status: row.status,
+        openedAt: row.opened_at,
+        resolvedAt: row.resolved_at,
+        lastFailureAt: row.last_failure_at,
+        lastMessage: row.last_message,
+        clearStreak: row.clear_streak,
+        lastNotifiedAt: row.last_notified_at,
+        pendingNotification: row.pending_notification,
+        resolvedBy: row.resolved_by,
+        resolution: row.resolution,
+        held: row.held === 1,
+    }
 }
 
 /** Store backed by Sauron's D1 database (see migrations/). */
@@ -148,7 +183,8 @@ export class D1Store implements Store {
     }
 
     async getActiveIncidents(checkKeys?: string[]) {
-        const active = "(status = 'open' OR pending_notification IS NOT NULL)"
+        const active =
+            "(status = 'open' OR pending_notification IS NOT NULL OR held = 1)"
         const statement = checkKeys
             ? this.db
                   .prepare(
@@ -157,22 +193,7 @@ export class D1Store implements Store {
                   .bind(JSON.stringify(checkKeys))
             : this.db.prepare(`SELECT * FROM incidents WHERE ${active}`)
         const { results } = await statement.all<IncidentRow>()
-        return results.map(row => ({
-            id: row.id,
-            ...(row.number !== null && { number: row.number }),
-            checkKey: row.check_key,
-            serviceId: row.service_id,
-            ruleId: row.rule_id,
-            severity: row.severity,
-            status: row.status,
-            openedAt: row.opened_at,
-            resolvedAt: row.resolved_at,
-            lastFailureAt: row.last_failure_at,
-            lastMessage: row.last_message,
-            clearStreak: row.clear_streak,
-            lastNotifiedAt: row.last_notified_at,
-            pendingNotification: row.pending_notification,
-        }))
+        return results.map(incidentFromRow)
     }
 
     async getIncidentNumbers(ids: string[]) {
@@ -258,8 +279,11 @@ export class D1Store implements Store {
                 this.db
                     .prepare(
                         // A new incident takes the next number; an existing one keeps its own.
-                        `INSERT INTO incidents (id, check_key, service_id, rule_id, severity, status, opened_at, resolved_at, last_failure_at, last_message, clear_streak, last_notified_at, pending_notification, number)
-                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(number), 0) + 1 FROM incidents))
+                        // A run that loaded the incident before someone resolved it by hand
+                        // doesn't know about that, and must not reopen it: such updates are
+                        // skipped (the WHERE).
+                        `INSERT INTO incidents (id, check_key, service_id, rule_id, severity, status, opened_at, resolved_at, last_failure_at, last_message, clear_streak, last_notified_at, pending_notification, resolved_by, resolution, held, number)
+                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, (SELECT COALESCE(MAX(number), 0) + 1 FROM incidents))
                          ON CONFLICT (id) DO UPDATE SET
                             severity = excluded.severity,
                             status = excluded.status,
@@ -268,7 +292,11 @@ export class D1Store implements Store {
                             last_message = excluded.last_message,
                             clear_streak = excluded.clear_streak,
                             last_notified_at = excluded.last_notified_at,
-                            pending_notification = excluded.pending_notification`,
+                            pending_notification = excluded.pending_notification,
+                            resolved_by = excluded.resolved_by,
+                            resolution = excluded.resolution,
+                            held = excluded.held
+                         WHERE incidents.resolved_by IS NULL OR excluded.resolved_by IS NOT NULL`,
                     )
                     .bind(
                         incident.id,
@@ -284,6 +312,9 @@ export class D1Store implements Store {
                         incident.clearStreak,
                         incident.lastNotifiedAt,
                         incident.pendingNotification,
+                        incident.resolvedBy,
+                        incident.resolution,
+                        incident.held ? 1 : 0,
                     ),
             )
         }

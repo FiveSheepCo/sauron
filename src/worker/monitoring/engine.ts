@@ -138,12 +138,34 @@ export async function runChecks(
             incident =>
                 incident.checkKey === check.key && incident.status === 'open',
         )
+        const heldForCheck = activeIncidents.filter(
+            incident => incident.checkKey === check.key && incident.held,
+        )
 
         for (const rule of check.rules) {
             const fired = await evaluate(rule.when, context)
             const open = openForCheck.find(
                 incident => incident.ruleId === rule.id,
             )
+            const held = heldForCheck.find(
+                incident => incident.ruleId === rule.id,
+            )
+            // Resolved by hand while the rule still fires: no new incident until it clears.
+            if (held && !open) {
+                const updated = updateHold(
+                    held,
+                    rule,
+                    fired,
+                    outcome,
+                    now,
+                    changes,
+                )
+                if (updated) {
+                    incidents.set(updated.id, updated)
+                    changes.incidents.push(updated)
+                }
+                continue
+            }
             const updated = updateIncident({
                 check,
                 rule,
@@ -160,6 +182,15 @@ export async function runChecks(
                 if (!open) summary.opened++
                 if (updated.status === 'resolved') summary.resolved++
             }
+        }
+
+        // A hold whose rule was removed from the configuration can never clear on its own.
+        for (const orphan of heldForCheck.filter(
+            incident => !check.rules.some(rule => rule.id === incident.ruleId),
+        )) {
+            const released: Incident = { ...orphan, held: false }
+            incidents.set(released.id, released)
+            changes.incidents.push(released)
         }
 
         // An open incident whose rule was removed from the configuration can never resolve on its own.
@@ -369,6 +400,9 @@ function updateIncident({
             clearStreak: 0,
             lastNotifiedAt: null,
             pendingNotification: rule.notify ? 'opened' : null,
+            resolvedBy: null,
+            resolution: null,
+            held: false,
         }
         changes.events.push({
             incidentId: incident.id,
@@ -457,6 +491,36 @@ function updateIncident({
     }
 
     return undefined
+}
+
+/**
+ * Keeps a manually resolved incident's hold while its rule fires, and releases it once the rule
+ * has stopped firing for `resolveAfter` passing runs, the same as an incident would resolve.
+ * Releasing sends nothing; if the rule fires again after that, a new incident opens. Returns
+ * the incident if it changed.
+ */
+function updateHold(
+    held: Incident,
+    rule: ResolvedRule,
+    fired: boolean,
+    outcome: CheckOutcome,
+    now: number,
+    changes: Changes,
+): Incident | undefined {
+    if (fired || outcome.status === 'fail') {
+        return held.clearStreak === 0 ? undefined : { ...held, clearStreak: 0 }
+    }
+    const clearStreak = held.clearStreak + 1
+    if (clearStreak < rule.resolveAfter) return { ...held, clearStreak }
+    changes.events.push({
+        incidentId: held.id,
+        at: now,
+        type: 'changed',
+        message:
+            'The condition has cleared; if it comes back, a new incident opens',
+        data: null,
+    })
+    return { ...held, clearStreak, held: false }
 }
 
 /** Whether an incident sent a notification, or has one waiting to go out. */

@@ -80,7 +80,7 @@ function statusText(incident: Summary, now: number) {
     const severity = SEVERITY_LABELS[incident.severity]
     return incident.status === 'open'
         ? `${severity} · open for ${duration(now - incident.openedAt)}`
-        : `${severity} · resolved after ${duration((incident.resolvedAt ?? now) - incident.openedAt)}`
+        : `${severity} · ${incident.resolvedBy ? 'resolved by hand' : 'resolved'} after ${duration((incident.resolvedAt ?? now) - incident.openedAt)}`
 }
 
 function IncidentItem({ incident, now }: { incident: Summary; now: number }) {
@@ -367,7 +367,27 @@ export function IncidentPage({ id }: { id: string }) {
                     </dt>
                     <dd>{data.lastMessage}</dd>
                 </div>
+                {data.resolvedBy && (
+                    <div className="facts-wide">
+                        <dt>
+                            Resolved by hand by{' '}
+                            <span title={data.resolvedBy}>
+                                {authorName(data.resolvedBy)}
+                            </span>
+                        </dt>
+                        <dd className="resolution">{data.resolution}</dd>
+                        {data.held && (
+                            <dd className="resolution-hold">
+                                Its condition hadn't cleared yet. No new
+                                incident opens for it until it clears and comes
+                                back.
+                            </dd>
+                        )}
+                    </div>
+                )}
             </dl>
+
+            {data.status === 'open' && <ResolveIncident incidentId={data.id} />}
 
             <Notes
                 incidentId={data.id}
@@ -399,6 +419,103 @@ export function IncidentPage({ id }: { id: string }) {
                 ))}
             </ol>
         </article>
+    )
+}
+
+/** The longest reason for resolving by hand the API accepts, in characters. */
+const MAX_RESOLUTION_LENGTH = 2_000
+
+/**
+ * Resolves an open incident by hand, for a problem that isn't real or is already dealt with.
+ * The reason is required: it's kept with the incident and sent with the resolved notice.
+ */
+function ResolveIncident({ incidentId }: { incidentId: string }) {
+    const queryClient = useQueryClient()
+    const [open, setOpen] = useState(false)
+    const [reason, setReason] = useState('')
+    const resolve = useMutation({
+        mutationFn: (text: string) =>
+            expectOk(
+                api.incidents[':id'].resolve.$post({
+                    param: { id: incidentId },
+                    json: { reason: text },
+                }),
+            ),
+        onSuccess: () => {
+            setOpen(false)
+            setReason('')
+        },
+        // Resolving changes this incident, the lists, and the statuses.
+        onSettled: () =>
+            Promise.all([
+                queryClient.invalidateQueries({ queryKey: ['incident'] }),
+                queryClient.invalidateQueries({ queryKey: ['incidents'] }),
+                queryClient.invalidateQueries({ queryKey: ['overview'] }),
+            ]),
+    })
+
+    if (!open)
+        return (
+            <div className="resolve">
+                <button
+                    type="button"
+                    className="button"
+                    onClick={() => setOpen(true)}
+                >
+                    Resolve…
+                </button>
+            </div>
+        )
+
+    const text = reason.trim()
+    return (
+        <form
+            className="resolve resolve-form note-form"
+            onSubmit={event => {
+                event.preventDefault()
+                if (text !== '' && !resolve.isPending) resolve.mutate(text)
+            }}
+        >
+            <label htmlFor="resolve-reason" className="resolve-label">
+                Why is it resolved?
+            </label>
+            <textarea
+                id="resolve-reason"
+                className="note-input"
+                value={reason}
+                onChange={event => setReason(event.target.value)}
+                placeholder="Not a real problem, or what was done about it. Kept with the incident and sent to the team with the resolved notice. No secrets or user data."
+                rows={3}
+                maxLength={MAX_RESOLUTION_LENGTH}
+                required
+                // biome-ignore lint/a11y/noAutofocus: the form opens on request
+                autoFocus
+            />
+            <div className="note-form-actions">
+                {resolve.isError && (
+                    <span className="run-now-error">
+                        {resolve.error.message}
+                    </span>
+                )}
+                <button
+                    type="button"
+                    className="button button-quiet"
+                    onClick={() => {
+                        setOpen(false)
+                        resolve.reset()
+                    }}
+                >
+                    Cancel
+                </button>
+                <button
+                    type="submit"
+                    className="button"
+                    disabled={text === '' || resolve.isPending}
+                >
+                    {resolve.isPending ? 'Resolving…' : 'Resolve incident'}
+                </button>
+            </div>
+        </form>
     )
 }
 

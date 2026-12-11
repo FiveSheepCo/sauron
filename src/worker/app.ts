@@ -16,9 +16,12 @@ import {
     getIncident,
     listIncidents,
     MAX_NOTE_LENGTH,
+    MAX_RESOLUTION_LENGTH,
     pinIncidentNote,
+    resolveIncident,
 } from './incidents.ts'
 import type { Monitoring } from './monitoring/config.ts'
+import { createNotifier } from './monitoring/notify/index.ts'
 import { SCHEDULE_NAMES } from './monitoring/schedules.ts'
 import { D1Store } from './monitoring/store.ts'
 import { buildOverview } from './overview.ts'
@@ -112,6 +115,52 @@ export function createApp(
             }
             return c.json(incident)
         })
+        /**
+         * Resolves an open incident by hand. A reason is required and kept; the person is the
+         * signed-in Access identity. 409 when it's already resolved.
+         */
+        .post(
+            '/incidents/:id/resolve',
+            validator('json', value => {
+                const reason =
+                    typeof value?.reason === 'string' ? value.reason.trim() : ''
+                if (reason === '') {
+                    throw new HTTPException(400, {
+                        message: 'Say why the incident is resolved',
+                    })
+                }
+                if (reason.length > MAX_RESOLUTION_LENGTH) {
+                    throw new HTTPException(400, {
+                        message: `The reason can be at most ${MAX_RESOLUTION_LENGTH.toLocaleString('en')} characters`,
+                    })
+                }
+                return { reason }
+            }),
+            async c => {
+                const result = await resolveIncident(
+                    monitoring,
+                    c.env.DB,
+                    createNotifier(c.env, monitoring.config.notify),
+                    c.req.param('id'),
+                    {
+                        by: c.get('identity').email,
+                        reason: c.req.valid('json').reason,
+                        at: Date.now(),
+                    },
+                )
+                if (result.status === 'not-found') {
+                    throw new HTTPException(404, {
+                        message: 'No such incident',
+                    })
+                }
+                if (result.status === 'already-resolved') {
+                    throw new HTTPException(409, {
+                        message: 'The incident is already resolved',
+                    })
+                }
+                return c.json({ notified: result.notified })
+            },
+        )
         /**
          * Adds a note to an incident's thread, open or resolved. The author is the signed-in
          * person; notes never change a status and never go into alerts.

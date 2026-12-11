@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { resolveIncident } from '../src/worker/incidents.ts'
 import { reachability } from '../src/worker/monitoring/checks/reachability.ts'
 import type { CheckOutcome } from '../src/worker/monitoring/checks/types.ts'
 import {
@@ -687,6 +688,9 @@ describe('incident numbers', () => {
             clearStreak: 0,
             lastNotifiedAt: null,
             pendingNotification: 'opened' as const,
+            resolvedBy: null,
+            resolution: null,
+            held: false,
         })
         await store.save({
             ...emptyChanges(),
@@ -723,5 +727,125 @@ describe('incident numbers', () => {
         expect(db.query('SELECT check_key FROM check_results')).toEqual([
             { check_key: 'a/health' },
         ])
+    })
+})
+
+describe('incidents resolved by hand', () => {
+    beforeEach(() => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+    })
+
+    const monitoring = defineMonitoring(config())
+    const silent = { send: () => Promise.resolve() }
+    const resolveByHand = (h: Harness, ref = '1') =>
+        resolveIncident(
+            monitoring,
+            h.db as unknown as D1Database,
+            silent,
+            ref,
+            {
+                by: 'ada@example.com',
+                reason: 'Not a real problem',
+                at: h.now(),
+            },
+        )
+
+    it('doesn’t reopen while the rule still fires, and opens a new incident once it cleared and came back', async () => {
+        const h = harness()
+        for (let i = 0; i < 3; i++) await h.tick(fail)
+        expect(await resolveByHand(h)).toEqual({
+            status: 'resolved',
+            notified: true,
+        })
+
+        // Still failing: held, so nothing opens and nothing is sent.
+        for (let i = 0; i < 5; i++) {
+            const run = await h.tick(fail)
+            expect(run).toMatchObject({ opened: 0, notified: 0 })
+        }
+        expect(
+            h.db.query('SELECT number, status, held FROM incidents'),
+        ).toEqual([{ number: 1, status: 'resolved', held: 1 }])
+
+        // A pass, then a failure: the hold's clear count starts over.
+        await h.tick(pass)
+        await h.tick(fail)
+        expect(h.db.query('SELECT held, clear_streak FROM incidents')).toEqual([
+            { held: 1, clear_streak: 0 },
+        ])
+
+        // Cleared for `resolveAfter` (3) runs: the hold ends, without an email.
+        for (let i = 0; i < 3; i++) await h.tick(pass)
+        expect(h.db.query('SELECT held FROM incidents')).toEqual([{ held: 0 }])
+        expect(
+            h.db.query(
+                "SELECT message FROM incident_events WHERE type = 'changed' ORDER BY id DESC LIMIT 1",
+            ),
+        ).toEqual([
+            {
+                message:
+                    'The condition has cleared; if it comes back, a new incident opens',
+            },
+        ])
+        expect(h.sent.map(n => n.type)).toEqual(['opened'])
+
+        // It comes back: a new incident.
+        for (let i = 0; i < 3; i++) await h.tick(fail)
+        expect(
+            h.db.query('SELECT number, status FROM incidents ORDER BY number'),
+        ).toEqual([
+            { number: 1, status: 'resolved' },
+            { number: 2, status: 'open' },
+        ])
+        expect(h.sent.map(n => n.type)).toEqual(['opened', 'opened'])
+    })
+
+    it('doesn’t undo a resolve that happens while a run is in progress', async () => {
+        const h = harness()
+        for (let i = 0; i < 3; i++) await h.tick(fail)
+        // The run loads the open incident, then someone resolves it before the run saves.
+        const run = h.tick(async () => {
+            await resolveByHand(h)
+            return { ...fail, message: 'Expected HTTP 404, got 503' }
+        })
+        await run
+        expect(
+            h.db.query(
+                'SELECT status, resolved_by, held, last_message FROM incidents',
+            ),
+        ).toEqual([
+            {
+                status: 'resolved',
+                resolved_by: 'ada@example.com',
+                held: 1,
+                last_message: 'Expected HTTP 404, got 502',
+            },
+        ])
+        // And no second incident opened next to it.
+        await h.tick(fail)
+        expect(h.db.query('SELECT COUNT(*) AS n FROM incidents')).toEqual([
+            { n: 1 },
+        ])
+    })
+
+    it('ends the hold when its rule is removed from the configuration', async () => {
+        const h = harness()
+        for (let i = 0; i < 3; i++) await h.tick(fail)
+        await resolveByHand(h)
+        // Same database, a configuration without the `down` rule.
+        const withoutRule = config({
+            defaults: {
+                ...config().defaults,
+                rules: [rule('slow', consecutiveFailures(10), 'warning')],
+            },
+        })
+        await runChecks(defineMonitoring(withoutRule), '1m', {
+            store: new D1Store(h.db),
+            env: {} as Env,
+            now: () => h.now() + MINUTE,
+            kinds: { reachability: { run: () => Promise.resolve(fail) } },
+            notifier: silent,
+        })
+        expect(h.db.query('SELECT held FROM incidents')).toEqual([{ held: 0 }])
     })
 })

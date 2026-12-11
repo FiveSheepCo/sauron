@@ -3,6 +3,11 @@ import { mentionedNumbers } from '../shared/mentions.ts'
 import { describeCondition } from './monitoring/conditions.ts'
 import type { Monitoring } from './monitoring/config.ts'
 import type { Severity } from './monitoring/definitions.ts'
+import type { Notifier } from './monitoring/engine.ts'
+import {
+    incidentFromRow,
+    type IncidentRow as StoredIncidentRow,
+} from './monitoring/store.ts'
 
 type IncidentRow = {
     id: string
@@ -17,6 +22,9 @@ type IncidentRow = {
     resolved_at: number | null
     last_message: string
     last_notified_at: number | null
+    resolved_by: string | null
+    resolution: string | null
+    held: number
     note_count: number
     /** JSON of the note shown with the incident in lists, or null. */
     highlighted_note: string | null
@@ -40,6 +48,15 @@ export type IncidentSummary = {
     lastMessage: string
     /** Whether any alert about it went out. */
     notified: boolean
+    /** Who resolved it by hand (an Access identity); null when it recovered on its own. */
+    resolvedBy: string | null
+    /** Why it was resolved by hand; null otherwise. */
+    resolution: string | null
+    /**
+     * Resolved by hand while its rule still fired, and hasn't cleared since: no new incident
+     * opens for the same problem until it does.
+     */
+    held: boolean
     /** How many notes the team has written on it. */
     noteCount: number
     /**
@@ -96,7 +113,7 @@ export type IncidentDetail = IncidentSummary & {
     mentionedBy: IncidentSummary[]
 }
 
-const INCIDENT_COLUMNS = `id, number, check_key, service_id, rule_id, severity, status, opened_at, resolved_at, last_message, last_notified_at,
+const INCIDENT_COLUMNS = `id, number, check_key, service_id, rule_id, severity, status, opened_at, resolved_at, last_message, last_notified_at, resolved_by, resolution, held,
     (SELECT COUNT(*) FROM incident_notes WHERE incident_id = incidents.id) AS note_count,
     (SELECT json_object('id', n.id, 'author', n.author, 'body', n.body, 'at', n.created_at, 'pinned', n.pinned_at IS NOT NULL)
        FROM incident_notes n
@@ -127,6 +144,9 @@ function summarize(monitoring: Monitoring, row: IncidentRow): IncidentSummary {
         resolvedAt: row.resolved_at,
         lastMessage: row.last_message,
         notified: row.last_notified_at !== null,
+        resolvedBy: row.resolved_by,
+        resolution: row.resolution,
+        held: row.held === 1,
         noteCount: row.note_count,
         highlightedNote: highlightedNoteOf(row.highlighted_note),
     }
@@ -307,6 +327,125 @@ export async function deleteIncidentNote(
         .bind(noteId, incidentId, author)
         .run()
     return result.meta.changes > 0
+}
+
+/** The longest justification accepted for resolving an incident by hand, in characters. */
+export const MAX_RESOLUTION_LENGTH = 2_000
+
+export type ResolveResult =
+    | { status: 'not-found' }
+    | { status: 'already-resolved' }
+    | {
+          status: 'resolved'
+          /** Whether the resolved notice went out; null when none was due. */
+          notified: boolean | null
+      }
+
+/**
+ * Resolves an open incident by hand. `reason` is required and kept with the incident, its
+ * timeline, and the notice. While the rule still fires, the incident is held: no new incident
+ * opens for that check and rule until the condition clears (engine.ts). An incident that sent
+ * an alert gets a resolved notice, sent right away; if that fails, the check's next run
+ * retries it.
+ */
+export async function resolveIncident(
+    monitoring: Monitoring,
+    db: D1Database,
+    notifier: Notifier,
+    ref: string,
+    { by, reason, at }: { by: string; reason: string; at: number },
+): Promise<ResolveResult> {
+    const found = await (/^\d{1,9}$/.test(ref)
+        ? db
+              .prepare('SELECT * FROM incidents WHERE number = ?')
+              .bind(Number(ref))
+        : db.prepare('SELECT * FROM incidents WHERE id = ?').bind(ref)
+    ).first<StoredIncidentRow>()
+    if (!found) return { status: 'not-found' }
+    if (found.status !== 'open') return { status: 'already-resolved' }
+
+    const check = monitoring.checks.find(c => c.key === found.check_key)
+    const rule = check?.rules.find(r => r.id === found.rule_id)
+    // Only an incident that alerted, or still has an alert to send, sends a resolved notice.
+    const pending =
+        check &&
+        (found.last_notified_at !== null || found.pending_notification !== null)
+            ? ('resolved' as const)
+            : null
+    // A removed rule can't fire again, so there's nothing to hold.
+    const held = rule ? 1 : 0
+
+    // Only while it's still open: a run may have resolved it meanwhile.
+    const updated = await db
+        .prepare(
+            `UPDATE incidents
+             SET status = 'resolved', resolved_at = ?, resolved_by = ?, resolution = ?,
+                 held = ?, clear_streak = 0, pending_notification = ?
+             WHERE id = ? AND status = 'open'
+             RETURNING *`,
+        )
+        .bind(at, by, reason, held, pending, found.id)
+        .first<StoredIncidentRow>()
+    if (!updated) return { status: 'already-resolved' }
+    await db
+        .prepare(
+            'INSERT INTO incident_events (incident_id, at, type, message, data) VALUES (?, ?, ?, ?, ?)',
+        )
+        .bind(
+            found.id,
+            at,
+            'resolved',
+            `Resolved by hand by ${by}: ${reason}`,
+            JSON.stringify({ resolvedBy: by, reason }),
+        )
+        .run()
+
+    if (!pending || !check) return { status: 'resolved', notified: null }
+    const incident = incidentFromRow(updated)
+    try {
+        await notifier.send({
+            type: 'resolved',
+            incident,
+            check,
+            rule,
+            dashboardUrl: monitoring.config.dashboardUrl,
+            now: at,
+        })
+    } catch (error) {
+        console.error(
+            `Sending the resolved notification for ${incident.checkKey} failed`,
+            error,
+        )
+        await db
+            .prepare(
+                'INSERT INTO incident_events (incident_id, at, type, message, data) VALUES (?, ?, ?, ?, ?)',
+            )
+            .bind(
+                found.id,
+                at,
+                'notify_failed',
+                'Sending the resolved notification failed; retrying on the next run',
+                JSON.stringify({
+                    error:
+                        error instanceof Error ? error.message : String(error),
+                }),
+            )
+            .run()
+        return { status: 'resolved', notified: false }
+    }
+    await db.batch([
+        db
+            .prepare(
+                'UPDATE incidents SET pending_notification = NULL, last_notified_at = ? WHERE id = ?',
+            )
+            .bind(at, found.id),
+        db
+            .prepare(
+                'INSERT INTO incident_events (incident_id, at, type, message, data) VALUES (?, ?, ?, ?, NULL)',
+            )
+            .bind(found.id, at, 'notified', 'Sent the resolved notification'),
+    ])
+    return { status: 'resolved', notified: true }
 }
 
 /** Keeps only the parts of stored evidence the dashboard shows. */
