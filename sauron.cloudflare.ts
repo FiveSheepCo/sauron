@@ -36,7 +36,8 @@ export const deployment = {
      * Outside services whose credentials you provide, as secrets (see
      * src/worker/integrations.ts for each one's secrets). Each declared secret is required on
      * deploy, so list only what your checks use:
-     * - `cloudflareApi`: Worker and AI Gateway error checks and the account inventory
+     * - `cloudflareApi`: Worker and AI Gateway errors, the account inventory, queues, Cron
+     *   Trigger runs, D1, Workers AI usage, Email Sending and Email Routing
      * - `appStore`: App Store notification and sales checks
      * - `openRouter`: OpenRouter usage, credit, and AI spend checks
      */
