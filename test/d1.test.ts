@@ -28,16 +28,16 @@ afterEach(() => {
 describe('d1 database', () => {
     it('reports the size and the query load', async () => {
         const bodies = stubD1({
-            storage: [{ max: { databaseSizeBytes: 3_088_384 } }],
+            storage: [{ max: { databaseSizeBytes: 2_481_152 } }],
             queries: [
                 {
                     sum: {
-                        readQueries: 22,
-                        writeQueries: 7,
-                        rowsRead: 61_632,
-                        rowsWritten: 58,
+                        readQueries: 31,
+                        writeQueries: 9,
+                        rowsRead: 40_210,
+                        rowsWritten: 75,
                     },
-                    quantiles: { queryBatchTimeMsP95: 37.34 },
+                    quantiles: { queryBatchTimeMsP95: 12.06 },
                 },
             ],
         })
@@ -48,14 +48,14 @@ describe('d1 database', () => {
         expect(outcome).toEqual({
             status: 'pass',
             message:
-                '3.1 MB; 22 reads and 7 writes over the last hour, 95% within 37.3 ms',
+                '2.5 MB; 31 reads and 9 writes over the last hour, 95% within 12.1 ms',
             metrics: {
-                sizeBytes: 3_088_384,
-                readQueries: 22,
-                writeQueries: 7,
-                rowsRead: 61_632,
-                rowsWritten: 58,
-                queryTimeP95Ms: 37.3,
+                sizeBytes: 2_481_152,
+                readQueries: 31,
+                writeQueries: 9,
+                rowsRead: 40_210,
+                rowsWritten: 75,
+                queryTimeP95Ms: 12.1,
             },
         })
         const to = NOW - 5 * 60_000

@@ -14,7 +14,7 @@ export type D1DatabaseParams = {
 /** D1 analytics arrive with a few minutes' delay. */
 const ANALYTICS_DELAY_MS = 5 * 60_000
 
-/** How far back to look for the newest size sample: D1 reports it every few hours. */
+/** How far back to look for the newest size sample: D1 doesn't report it for every hour. */
 const SIZE_LOOKBACK_MS = 86_400_000
 
 /** "3.1 MB", "2.4 GB": a size, for messages (decimal units, as Cloudflare's limits are). */

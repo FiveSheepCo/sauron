@@ -140,7 +140,7 @@ export type EmailRoutingParams = {
 /**
  * Incoming mail handled by Email Routing in one zone, from GraphQL's zone dataset
  * `emailRoutingAdaptiveGroups`, by the rule's action (`forward`, `worker`, `drop`, …) and
- * the outcome. Every event counts: mail handed to a Worker is reported with `isLastEvent: 0`
+ * the outcome. Every event counts: mail handed to a Worker has so far only been seen with `isLastEvent: 0`
  * only, so filtering on final events would hide it. Senders, recipients, and subjects are
  * never queried. The check fails only when the counts can't be read; rules on its metrics
  * raise the alerts:

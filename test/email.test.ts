@@ -125,8 +125,8 @@ describe('email routing', () => {
                     {
                         emailRoutingAdaptiveGroups: [
                             routing(20, 'worker', 'delivered'),
-                            routing(16, 'worker', 'deliveryFailed'),
-                            routing(3, 'worker', 'dropped', 1),
+                            routing(12, 'worker', 'deliveryFailed'),
+                            routing(4, 'worker', 'dropped', 1),
                         ],
                     },
                 ],
@@ -139,11 +139,11 @@ describe('email routing', () => {
         expect(outcome).toEqual({
             status: 'pass',
             message:
-                '20 of 39 messages delivered over the last hour; 3 marked as spam',
-            metrics: { received: 39, delivered: 20, failed: 19, spam: 3 },
+                '20 of 36 messages delivered over the last hour; 4 marked as spam',
+            metrics: { received: 36, delivered: 20, failed: 16, spam: 4 },
             components: [
-                { name: 'worker: deliveryFailed ×16', status: 'fail' },
-                { name: 'worker: dropped ×3', status: 'fail' },
+                { name: 'worker: deliveryFailed ×12', status: 'fail' },
+                { name: 'worker: dropped ×4', status: 'fail' },
             ],
         })
         expect(bodies[0]?.variables.zone).toBe('zone-1')
