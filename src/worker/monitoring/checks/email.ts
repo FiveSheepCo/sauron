@@ -140,17 +140,20 @@ export type EmailRoutingParams = {
 /**
  * Incoming mail handled by Email Routing in one zone, from GraphQL's zone dataset
  * `emailRoutingAdaptiveGroups`, by the rule's action (`forward`, `worker`, `drop`, …) and
- * the outcome. Every event counts: mail handed to a Worker has so far only been seen with `isLastEvent: 0`
- * only, so filtering on final events would hide it. Senders, recipients, and subjects are
- * never queried. The check fails only when the counts can't be read; rules on its metrics
- * raise the alerts:
+ * the outcome. Every event counts: mail handed to a Worker is reported with
+ * `isLastEvent: 0`, so filtering on final events would hide it. Senders, recipients, and
+ * subjects are never queried. The check fails only when the counts can't be read; rules on
+ * its metrics raise the alerts:
  * - `received`: events in the window
- * - `delivered`: handed on (forwarded, or accepted by the Worker)
- * - `failed`: not delivered: the Worker threw or the destination refused (`deliveryFailed`),
- *   or the mail was dropped or rejected
+ * - `handled`: forwarded (`delivered`), or finished by a Worker. A Worker that doesn't
+ *   forward the message is reported as `dropped` both when it took the mail and when it
+ *   rejected it (`setReject`, such as for an unknown address): that's the Worker's own
+ *   decision, so it counts as handled here.
+ * - `failed`: the rest: the Worker threw or a destination refused (`deliveryFailed`, after
+ *   which the sender retries), or a rule without a Worker dropped or rejected the mail
  * - `spam`: events Email Routing marked as spam
  *
- * Each action and outcome that isn't a delivery is a chip, such as `worker: dropped ×3`.
+ * Each action and outcome that counts as failed is a chip, such as `worker: deliveryFailed ×3`.
  * Needs the token's Analytics Read permission on the zone, beyond the account permissions.
  */
 export const emailRoutingKind: CheckKind<EmailRoutingParams> = {
@@ -182,21 +185,24 @@ export const emailRoutingKind: CheckKind<EmailRoutingParams> = {
         )
 
         let received = 0
-        let delivered = 0
+        let handled = 0
         let spam = 0
         const failures = new Map<string, number>()
         for (const row of zone.emailRoutingAdaptiveGroups) {
             const { action, status, isSpam } = row.dimensions
             received += row.count
             if (isSpam) spam += row.count
-            if (status === 'delivered') {
-                delivered += row.count
+            if (
+                status === 'delivered' ||
+                (action === 'worker' && status === 'dropped')
+            ) {
+                handled += row.count
                 continue
             }
             const outcome = `${action}: ${status}`
             failures.set(outcome, (failures.get(outcome) ?? 0) + row.count)
         }
-        const failed = received - delivered
+        const failed = received - handled
         const components = outcomeChips(failures)
         const over = lastWindow(params.within)
         return {
@@ -204,8 +210,8 @@ export const emailRoutingKind: CheckKind<EmailRoutingParams> = {
             message:
                 received === 0
                     ? `No mail received over ${over}`
-                    : `${delivered} of ${plural(received, 'message')} delivered over ${over}${spam > 0 ? `; ${spam} marked as spam` : ''}`,
-            metrics: { received, delivered, failed, spam },
+                    : `${handled} of ${plural(received, 'message')} handled over ${over}${spam > 0 ? `; ${spam} marked as spam` : ''}`,
+            metrics: { received, handled, failed, spam },
             ...(components.length > 0 && { components }),
         }
     },

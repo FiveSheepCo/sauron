@@ -118,15 +118,17 @@ describe('email routing', () => {
         isSpam = 0,
     ) => ({ count, dimensions: { action, status, isSpam } })
 
-    it('counts incoming mail in the zone by action and outcome', async () => {
+    it('counts mail a Worker finished, or that was forwarded, as handled', async () => {
         const bodies = stubGraphql({
             viewer: {
                 zones: [
                     {
                         emailRoutingAdaptiveGroups: [
-                            routing(20, 'worker', 'delivered'),
+                            routing(20, 'worker', 'dropped'),
+                            routing(5, 'forward', 'delivered'),
+                            routing(2, 'drop', 'dropped'),
                             routing(12, 'worker', 'deliveryFailed'),
-                            routing(4, 'worker', 'dropped', 1),
+                            routing(4, 'worker', 'deliveryFailed', 1),
                         ],
                     },
                 ],
@@ -139,11 +141,11 @@ describe('email routing', () => {
         expect(outcome).toEqual({
             status: 'pass',
             message:
-                '20 of 36 messages delivered over the last hour; 4 marked as spam',
-            metrics: { received: 36, delivered: 20, failed: 16, spam: 4 },
+                '25 of 43 messages handled over the last hour; 4 marked as spam',
+            metrics: { received: 43, handled: 25, failed: 18, spam: 4 },
             components: [
-                { name: 'worker: deliveryFailed ×12', status: 'fail' },
-                { name: 'worker: dropped ×4', status: 'fail' },
+                { name: 'drop: dropped ×2', status: 'fail' },
+                { name: 'worker: deliveryFailed ×16', status: 'fail' },
             ],
         })
         expect(bodies[0]?.variables.zone).toBe('zone-1')
