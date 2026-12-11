@@ -11,7 +11,7 @@ import { type Duration, durationMs } from '../duration.ts'
 import type { CheckComponent, CheckKind } from './types.ts'
 
 /** "the last hour", "the last 15 minutes": for messages. */
-function lastWindow(within: Duration) {
+export function lastWindow(within: Duration) {
     const minutes = durationMs(within) / 60_000
     if (minutes === 60) return 'the last hour'
     if (minutes % 1440 === 0)
@@ -22,7 +22,7 @@ function lastWindow(within: Duration) {
     return `the last ${minutes} minutes`
 }
 
-const plural = (count: number, one: string, many = `${one}s`) =>
+export const plural = (count: number, one: string, many = `${one}s`) =>
     `${count} ${count === 1 ? one : many}`
 
 // Worker errors (Workers Observability)

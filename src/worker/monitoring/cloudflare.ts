@@ -1,8 +1,8 @@
 /**
  * Read-only clients for Cloudflare's analytics: the GraphQL Analytics API (AI Gateway
- * requests) and the Workers Observability telemetry query API (Worker invocations).
- * Both use `CLOUDFLARE_API_TOKEN`, which can only read analytics, observability, and AI
- * Gateway data.
+ * requests, queues, D1, Workers AI, email, cron runs), the Workers Observability telemetry
+ * query API (Worker invocations), and a few account lists. All use `CLOUDFLARE_API_TOKEN`,
+ * which can only read analytics, observability, Workers metadata, and AI Gateway data.
  */
 
 import { secret } from '../integrations.ts'
@@ -207,4 +207,52 @@ export async function listAiGateways(env: Env, signal?: AbortSignal) {
         signal,
     )
     return gateways.map(gateway => gateway.id)
+}
+
+/** Every queue in the account: its ID, name, and how many consumers it has. */
+export async function listQueues(env: Env, signal?: AbortSignal) {
+    const queues = await listAll<{
+        queue_id: string
+        queue_name: string
+        consumers?: unknown[]
+    }>(env, '/queues', 'Listing queues', signal)
+    return queues.map(queue => ({
+        id: queue.queue_id,
+        name: queue.queue_name,
+        consumers: queue.consumers?.length ?? 0,
+    }))
+}
+
+/**
+ * A queue's current backlog (`/queues/{id}/metrics`, best effort): unacknowledged messages
+ * and when the oldest was written (Unix ms; 0 when unknown or empty).
+ */
+export async function queueBacklog(
+    env: Env,
+    queueId: string,
+    signal?: AbortSignal,
+) {
+    const res = await send(
+        `${API}/accounts/${env.CLOUDFLARE_ACCOUNT_ID}/queues/${queueId}/metrics`,
+        {
+            headers: {
+                Authorization: `Bearer ${secret(env, 'CLOUDFLARE_API_TOKEN')}`,
+            },
+        },
+        signal,
+    )
+    const body = (await res.json().catch(() => ({}))) as {
+        success?: boolean
+        errors?: ApiError[]
+        result?: {
+            backlog_count?: number
+            oldest_message_timestamp_ms?: number
+        }
+    }
+    if (!res.ok || body.success === false)
+        throw failure('Reading the queue backlog', res.status, body.errors)
+    return {
+        messages: body.result?.backlog_count ?? 0,
+        oldestWrittenAt: body.result?.oldest_message_timestamp_ms ?? 0,
+    }
 }

@@ -11,6 +11,7 @@ import {
 } from './cloudflare.ts'
 import { healthCheckKind } from './health.ts'
 import { modelAliasesKind } from './models.ts'
+import { queueKind } from './queues.ts'
 import { reachabilityKind } from './reachability.ts'
 import { historyKind } from './rollups.ts'
 import { aiSpendKind, creditsKind, openRouterUsageKind } from './spend.ts'
@@ -33,6 +34,7 @@ export const CHECK_KINDS = {
     workerErrors: workerErrorsKind,
     aiGatewayErrors: aiGatewayErrorsKind,
     cloudflareInventory: cloudflareInventoryKind,
+    queue: queueKind,
     history: historyKind,
     modelAliases: modelAliasesKind,
 } satisfies Record<string, CheckKind<never>>
