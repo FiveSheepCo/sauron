@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { emailSendingKind } from '../src/worker/monitoring/checks/email.ts'
+import {
+    emailRoutingKind,
+    emailSendingKind,
+} from '../src/worker/monitoring/checks/email.ts'
 
 const NOW = Date.UTC(2026, 11, 11, 12, 0)
 const env = {
@@ -104,5 +107,57 @@ describe('email sending', () => {
                 failureRate: 0,
             },
         })
+    })
+})
+
+describe('email routing', () => {
+    const routing = (
+        count: number,
+        action: string,
+        status: string,
+        isSpam = 0,
+    ) => ({ count, dimensions: { action, status, isSpam } })
+
+    it('counts incoming mail in the zone by action and outcome', async () => {
+        const bodies = stubGraphql({
+            viewer: {
+                zones: [
+                    {
+                        emailRoutingAdaptiveGroups: [
+                            routing(20, 'worker', 'delivered'),
+                            routing(16, 'worker', 'deliveryFailed'),
+                            routing(3, 'worker', 'dropped', 1),
+                        ],
+                    },
+                ],
+            },
+        })
+        const outcome = await emailRoutingKind.run(
+            { zoneId: 'zone-1', within: '1h' },
+            context,
+        )
+        expect(outcome).toEqual({
+            status: 'pass',
+            message:
+                '20 of 39 messages delivered over the last hour; 3 marked as spam',
+            metrics: { received: 39, delivered: 20, failed: 19, spam: 3 },
+            components: [
+                { name: 'worker: deliveryFailed ×16', status: 'fail' },
+                { name: 'worker: dropped ×3', status: 'fail' },
+            ],
+        })
+        expect(bodies[0]?.variables.zone).toBe('zone-1')
+        // Every event counts, and senders, recipients and subjects are never queried.
+        expect(bodies[0]?.query).not.toContain('isLastEvent')
+        expect(bodies[0]?.query).toContain(
+            'dimensions { action status isSpam }',
+        )
+    })
+
+    it('fails clearly when the zone is not readable', async () => {
+        stubGraphql({ viewer: { zones: [] } })
+        await expect(
+            emailRoutingKind.run({ zoneId: 'zone-1', within: '1h' }, context),
+        ).rejects.toThrow('Cloudflare analytics returned no zone')
     })
 })

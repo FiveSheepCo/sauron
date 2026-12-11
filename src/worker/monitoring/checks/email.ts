@@ -1,4 +1,4 @@
-import { graphql } from '../cloudflare.ts'
+import { graphql, graphqlZone } from '../cloudflare.ts'
 import { type CheckOptions, defineCheck } from '../definitions.ts'
 import { type Duration, durationMs } from '../duration.ts'
 import { lastWindow, plural } from './cloudflare.ts'
@@ -126,4 +126,97 @@ export function emailSending(
 ) {
     const { domain, within = '1h', ...check } = options
     return defineCheck(id, 'emailSending', { domain, within }, check)
+}
+
+// Email Routing (incoming mail)
+
+export type EmailRoutingParams = {
+    /** The ID of the zone that receives the mail (Email Routing is set up per zone). */
+    zoneId: string
+    /** Window the counts cover, ending five minutes before the run. */
+    within: Duration
+}
+
+/**
+ * Incoming mail handled by Email Routing in one zone, from GraphQL's zone dataset
+ * `emailRoutingAdaptiveGroups`, by the rule's action (`forward`, `worker`, `drop`, …) and
+ * the outcome. Every event counts: mail handed to a Worker is reported with `isLastEvent: 0`
+ * only, so filtering on final events would hide it. Senders, recipients, and subjects are
+ * never queried. The check fails only when the counts can't be read; rules on its metrics
+ * raise the alerts:
+ * - `received`: events in the window
+ * - `delivered`: handed on (forwarded, or accepted by the Worker)
+ * - `failed`: not delivered: the Worker threw or the destination refused (`deliveryFailed`),
+ *   or the mail was dropped or rejected
+ * - `spam`: events Email Routing marked as spam
+ *
+ * Each action and outcome that isn't a delivery is a chip, such as `worker: dropped ×3`.
+ * Needs the token's Analytics Read permission on the zone, beyond the account permissions.
+ */
+export const emailRoutingKind: CheckKind<EmailRoutingParams> = {
+    integrations: ['cloudflareApi'],
+    async run(params, { env, signal, now }) {
+        const to = now - ANALYTICS_DELAY_MS
+        const from = to - durationMs(params.within)
+        const zone = await graphqlZone<{
+            emailRoutingAdaptiveGroups: {
+                count: number
+                dimensions: { action: string; status: string; isSpam: number }
+            }[]
+        }>(
+            env,
+            params.zoneId,
+            `query ($zone: String!, $from: Time!, $to: Time!) {
+                viewer { zones(filter: { zoneTag: $zone }) {
+                    emailRoutingAdaptiveGroups(
+                        limit: 1000
+                        filter: { datetime_geq: $from, datetime_lt: $to }
+                    ) { count dimensions { action status isSpam } }
+                } }
+            }`,
+            {
+                from: new Date(from).toISOString(),
+                to: new Date(to).toISOString(),
+            },
+            signal,
+        )
+
+        let received = 0
+        let delivered = 0
+        let spam = 0
+        const failures = new Map<string, number>()
+        for (const row of zone.emailRoutingAdaptiveGroups) {
+            const { action, status, isSpam } = row.dimensions
+            received += row.count
+            if (isSpam) spam += row.count
+            if (status === 'delivered') {
+                delivered += row.count
+                continue
+            }
+            const outcome = `${action}: ${status}`
+            failures.set(outcome, (failures.get(outcome) ?? 0) + row.count)
+        }
+        const failed = received - delivered
+        const components = outcomeChips(failures)
+        const over = lastWindow(params.within)
+        return {
+            status: 'pass',
+            message:
+                received === 0
+                    ? `No mail received over ${over}`
+                    : `${delivered} of ${plural(received, 'message')} delivered over ${over}${spam > 0 ? `; ${spam} marked as spam` : ''}`,
+            metrics: { received, delivered, failed, spam },
+            ...(components.length > 0 && { components }),
+        }
+    },
+}
+
+export function emailRouting(
+    id: string,
+    options: Pick<EmailRoutingParams, 'zoneId'> &
+        Partial<EmailRoutingParams> &
+        CheckOptions,
+) {
+    const { zoneId, within = '1h', ...check } = options
+    return defineCheck(id, 'emailRouting', { zoneId, within }, check)
 }

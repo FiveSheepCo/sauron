@@ -49,8 +49,8 @@ async function send(url: string, init: RequestInit, signal?: AbortSignal) {
     return once()
 }
 
-/** Runs a GraphQL Analytics query for Sauron's account and returns `viewer.accounts[0]`. */
-export async function graphql<T>(
+/** Runs a GraphQL Analytics query and returns its `viewer`. */
+async function graphqlViewer<T>(
     env: Env,
     query: string,
     variables: Record<string, unknown>,
@@ -72,7 +72,7 @@ export async function graphql<T>(
         signal,
     )
     const body = (await res.json().catch(() => ({}))) as {
-        data?: { viewer?: { accounts?: T[] } }
+        data?: { viewer?: T }
         errors?: ApiError[] | null
     }
     // GraphQL errors carry messages about the query, never about the data.
@@ -84,9 +84,52 @@ export async function graphql<T>(
                 : `Cloudflare analytics query failed with HTTP ${res.status}`,
         )
     }
-    const account = body.data?.viewer?.accounts?.[0]
+    if (!body.data?.viewer)
+        throw new Error('Cloudflare analytics returned no data')
+    return body.data.viewer
+}
+
+/** Runs a GraphQL Analytics query for Sauron's account and returns `viewer.accounts[0]`. */
+export async function graphql<T>(
+    env: Env,
+    query: string,
+    variables: Record<string, unknown>,
+    signal?: AbortSignal,
+): Promise<T> {
+    const viewer = await graphqlViewer<{ accounts?: T[] }>(
+        env,
+        query,
+        variables,
+        signal,
+    )
+    const account = viewer.accounts?.[0]
     if (!account) throw new Error('Cloudflare analytics returned no account')
     return account
+}
+
+/**
+ * Runs a GraphQL Analytics query for one zone (passed as `$zone`) and returns
+ * `viewer.zones[0]`. Needs the token's Analytics Read permission on that zone.
+ */
+export async function graphqlZone<T>(
+    env: Env,
+    zone: string,
+    query: string,
+    variables: Record<string, unknown>,
+    signal?: AbortSignal,
+): Promise<T> {
+    const viewer = await graphqlViewer<{ zones?: T[] }>(
+        env,
+        query,
+        { zone, ...variables },
+        signal,
+    )
+    const result = viewer.zones?.[0]
+    if (!result)
+        throw new Error(
+            'Cloudflare analytics returned no zone (check the zone ID and the token’s zone permissions)',
+        )
+    return result
 }
 
 export type TelemetryFilter =
