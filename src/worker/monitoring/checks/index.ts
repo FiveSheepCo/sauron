@@ -18,6 +18,7 @@ import { reachabilityKind } from './reachability.ts'
 import { historyKind } from './rollups.ts'
 import { aiSpendKind, creditsKind, openRouterUsageKind } from './spend.ts'
 import type { CheckKind } from './types.ts'
+import { workersAiUsageKind } from './workersAi.ts'
 
 /**
  * Every kind of check Sauron can run, by name. Definitions refer to a kind by this name,
@@ -39,6 +40,7 @@ export const CHECK_KINDS = {
     queue: queueKind,
     cronRuns: cronRunsKind,
     d1Database: d1DatabaseKind,
+    workersAiUsage: workersAiUsageKind,
     history: historyKind,
     modelAliases: modelAliasesKind,
 } satisfies Record<string, CheckKind<never>>
